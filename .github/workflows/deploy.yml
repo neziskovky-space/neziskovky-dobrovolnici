@@ -1,0 +1,63 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        php: ['7.4', '8.4'] # plugin minimum + server version
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+          tools: none
+      - run: find . -name '*.php' -not -path './.git/*' -print0 | xargs -0 -n1 php -l
+
+  deploy:
+    needs: lint
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: https://dobrovolnictvoba.sk/
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: SSH key + pinned host key
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ vars.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      # Server key is restricted by rrsync to the plugin directory, so ":" is that directory.
+      - name: Rsync to VPS
+        run: >
+          rsync -rlptz --delete-after --delay-updates --chmod=D755,F644
+          --exclude-from=.distignore
+          -e "ssh -i ~/.ssh/deploy -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes"
+          ./ "${{ vars.DEPLOY_USER }}@${{ vars.DEPLOY_HOST }}:"
+
+      # Query string bypasses nz-cache, so PHP actually renders with the new code.
+      - name: Smoke test
+        run: |
+          for url in ${{ vars.SMOKE_URLS }}; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' "$url?nvms_deploy=${GITHUB_SHA::7}")
+            echo "$url -> $code"; [ "$code" = 200 ]
+          done
