@@ -12,11 +12,13 @@ WordPress plugin: volunteer management system.
 
 ## Deploy
 
-Trunk-based: `main` = production. Every merge to `main` → GitHub Actions lints (PHP 7.4 + 8.4), bumps the version, commits `Release vX.Y.Z`, tags it, creates a GitHub release, rsyncs to the VPS (`/srv/www/wordpress/wp-content/plugins/neziskovky-dobrovolnici`) and smoke-tests the site. Files in `.distignore` are not deployed.
+Trunk-based: `main` = production, and `main` is protected (changes only via pull request with green lint; no force-push, no deletion — for anyone, including CI).
 
-- Version bump: **patch** by default; `[minor]` or `[major]` in the merge commit message bumps more (`bin/bump-version.sh` does the edit).
+Every merge to `main` → GitHub Actions lints (PHP 7.4 + 8.4), computes the version (latest `v*` tag + bump), tags the merged commit, creates a GitHub release, rsyncs to the VPS (`/srv/www/wordpress/wp-content/plugins/neziskovky-dobrovolnici`) with the version stamped into the files, and smoke-tests the site. Files in `.distignore` are not deployed.
+
+- Version bump: **patch** by default; `[minor]` or `[major]` in the merge commit message bumps more. The version in `main` is only the base for the first release; the real version is the tag (and what WordPress shows on the server).
 - Redeploy without a new version: Actions → Release & deploy → Run workflow (bump `none`).
-- Pull requests run lint only.
+- Pull requests run lint only; deploy secrets live in the `production` environment, available to `main` only.
 
 The `deploy` user's SSH key can only rsync into the plugin directory (rrsync). Settings live in the `production` environment:
 
