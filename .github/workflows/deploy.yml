@@ -1,10 +1,18 @@
-name: Deploy
+# Trunk-based: every merge to main is released and deployed to production.
+# Version bump: patch by default; put [minor] or [major] in the merge commit message to bump more.
+name: Release & deploy
 
 on:
   push:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      bump:
+        description: Version bump (none = redeploy the current version)
+        type: choice
+        options: [none, patch, minor, major]
+        default: none
 
 permissions:
   contents: read
@@ -23,19 +31,53 @@ jobs:
           coverage: none
           tools: none
       - run: find . -name '*.php' -not -path './.git/*' -print0 | xargs -0 -n1 php -l
+      - run: bash -n bin/*.sh
 
-  deploy:
+  release-deploy:
     needs: lint
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write # version commit, tag, release
     environment:
       name: production
       url: https://dobrovolnictvoba.sk/
     concurrency:
-      group: deploy-production
+      group: production # one release at a time, in order
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main # latest main, so a queued run builds on the previous release commit
+          fetch-depth: 0
+
+      - name: Bump version, commit, tag
+        id: version
+        env:
+          INPUT: ${{ inputs.bump }}
+          MSG: ${{ github.event.head_commit.message }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          part=${INPUT:-patch}
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            case "$MSG" in
+              *"[major]"*) part=major ;;
+              *"[minor]"*) part=minor ;;
+            esac
+          fi
+          if [ "$part" = none ]; then
+            v=$(sed -nE 's/^ \* Version: +([0-9.]+)$/\1/p' neziskovky-dobrovolnici.php)
+            echo "Redeploying v$v"
+          else
+            v=$(bin/bump-version.sh "$part")
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -am "Release v$v"
+            git tag "v$v"
+            git push origin HEAD:main "v$v" # pushes made with GITHUB_TOKEN don't trigger new runs
+            gh release create "v$v" --title "v$v" --generate-notes
+          fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
 
       - name: SSH key + pinned host key
         env:
@@ -61,3 +103,4 @@ jobs:
             code=$(curl -s -o /dev/null -w '%{http_code}' "$url?nvms_deploy=${GITHUB_SHA::7}")
             echo "$url -> $code"; [ "$code" = 200 ]
           done
+          echo "### Deployed v${{ steps.version.outputs.version }}" >> "$GITHUB_STEP_SUMMARY"

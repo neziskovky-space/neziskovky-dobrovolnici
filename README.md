@@ -12,7 +12,11 @@ WordPress plugin: volunteer management system.
 
 ## Deploy
 
-Push to `main` → GitHub Actions lints (PHP 7.4 + 8.4), rsyncs to the VPS (`/srv/www/wordpress/wp-content/plugins/neziskovky-dobrovolnici`), then smoke-tests the site. Files in `.distignore` are not deployed.
+Trunk-based: `main` = production. Every merge to `main` → GitHub Actions lints (PHP 7.4 + 8.4), bumps the version, commits `Release vX.Y.Z`, tags it, creates a GitHub release, rsyncs to the VPS (`/srv/www/wordpress/wp-content/plugins/neziskovky-dobrovolnici`) and smoke-tests the site. Files in `.distignore` are not deployed.
+
+- Version bump: **patch** by default; `[minor]` or `[major]` in the merge commit message bumps more (`bin/bump-version.sh` does the edit).
+- Redeploy without a new version: Actions → Release & deploy → Run workflow (bump `none`).
+- Pull requests run lint only.
 
 The `deploy` user's SSH key can only rsync into the plugin directory (rrsync). Settings live in the `production` environment:
 
