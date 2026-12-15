@@ -23,8 +23,6 @@ function nvms_admin_menu() {
 
 function nvms_register_settings() {
 	register_setting( 'nvms', 'nvms_page_id', array( 'sanitize_callback' => 'absint' ) );
-	register_setting( 'nvms', 'nvms_template_id', array( 'sanitize_callback' => 'absint' ) );
-	register_setting( 'nvms', 'nvms_brevo_key', array( 'sanitize_callback' => 'sanitize_text_field' ) );
 	register_setting(
 		'nvms',
 		'nvms_auto_from',
@@ -35,6 +33,15 @@ function nvms_register_settings() {
 			},
 		)
 	);
+
+	$color = function ( $default ) {
+		return function ( $v ) use ( $default ) {
+			return sanitize_hex_color( $v ) ?: $default;
+		};
+	};
+	register_setting( 'nvms', 'nvms_color_brand', array( 'default' => NVMS_COLOR_BRAND, 'sanitize_callback' => $color( NVMS_COLOR_BRAND ) ) );
+	register_setting( 'nvms', 'nvms_color_accent', array( 'default' => NVMS_COLOR_ACCENT, 'sanitize_callback' => $color( NVMS_COLOR_ACCENT ) ) );
+	register_setting( 'nvms', 'nvms_email_logo', array( 'sanitize_callback' => 'esc_url_raw' ) );
 
 	add_settings_section( 'nvms_main', '', '__return_false', 'nvms-settings' );
 
@@ -67,26 +74,13 @@ function nvms_register_settings() {
 	);
 
 	add_settings_field(
-		'nvms_template_id',
-		'Brevo šablóna (ID)',
+		'nvms_branding',
+		'Vzhľad e-mailu',
 		function () {
-			printf( '<input type="number" min="0" name="nvms_template_id" value="%s" class="small-text">', esc_attr( get_option( 'nvms_template_id' ) ) );
-			echo '<p class="description">Prázdne = e-mail sa pošle cez WordPress so zabudovaným dizajnom. Parametre šablóny: <code>params.name</code>, <code>params.opportunity</code>, <code>params.organization</code>, <code>params.link_5</code> … <code>params.link_1</code>, <code>params.link_0</code> (nezúčastnil/a).</p>';
-		},
-		'nvms-settings',
-		'nvms_main'
-	);
-
-	add_settings_field(
-		'nvms_brevo_key',
-		'Brevo API kľúč',
-		function () {
-			if ( defined( 'NVMS_BREVO_API_KEY' ) ) {
-				echo '<p>Nastavený v <code>wp-config.php</code> (NVMS_BREVO_API_KEY).</p>';
-				return;
-			}
-			printf( '<input type="password" name="nvms_brevo_key" value="%s" class="regular-text" autocomplete="off">', esc_attr( get_option( 'nvms_brevo_key' ) ) );
-			echo '<p class="description">Odporúčané radšej v <code>wp-config.php</code>: <code>define( \'NVMS_BREVO_API_KEY\', \'…\' );</code></p>';
+			printf( '<p><label><input type="color" name="nvms_color_brand" value="%s"> Hlavná farba (nadpisy, tlačidlá)</label></p>', esc_attr( get_option( 'nvms_color_brand', NVMS_COLOR_BRAND ) ) );
+			printf( '<p><label><input type="color" name="nvms_color_accent" value="%s"> Akcentová farba</label></p>', esc_attr( get_option( 'nvms_color_accent', NVMS_COLOR_ACCENT ) ) );
+			printf( '<p><label>Logo (URL, PNG/JPG) <input type="url" name="nvms_email_logo" value="%s" class="regular-text" placeholder="%s"></label></p>', esc_attr( get_option( 'nvms_email_logo' ) ), esc_attr( (string) get_site_icon_url( 96 ) ) );
+			echo '<p class="description">Názov webu a ikona webu sa berú z tohto webu (Nastavenia → Všeobecné, Vzhľad → Prispôsobiť). Logo je nepovinné; SVG sa v e-mailoch nezobrazí.</p>';
 		},
 		'nvms-settings',
 		'nvms_main'

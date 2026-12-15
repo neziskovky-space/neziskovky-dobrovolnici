@@ -8,7 +8,19 @@ defined( 'ABSPATH' ) || exit;
 
 const NVMS_PREVIEW_TOKEN = 'preview';
 
-add_shortcode( 'nvms_feedback', 'nvms_render_feedback' );
+add_shortcode(
+	'nvms_feedback',
+	function () {
+		wp_register_style( 'nvms-feedback', false, array(), NVMS_VERSION );
+		wp_enqueue_style( 'nvms-feedback' );
+		wp_add_inline_style(
+			'nvms-feedback',
+			// Theme's textarea:focus adds border+margin; the layout jump on blur swallowed clicks below it.
+			'.nvms-wrap{max-width:640px;margin:0 auto;padding:48px 20px}.nvms-wrap fieldset{border:0;padding:0;margin:0 0 16px}.nvms-wrap legend{font-weight:600;margin-bottom:8px}.nvms-wrap label{cursor:pointer}.nvms-wrap textarea,.nvms-wrap textarea:focus{box-sizing:border-box;padding:8px;margin:0;border-width:1px}.nvms-wrap textarea:focus{outline:2px solid currentColor}'
+		);
+		return '<div class="nvms-wrap">' . nvms_render_feedback() . '</div>';
+	}
+);
 add_action( 'init', 'nvms_handle_feedback_post' );
 
 add_filter(
@@ -153,7 +165,7 @@ function nvms_render_feedback() {
 			<p><label><input type="checkbox" name="contact_ok" value="1"> <?php esc_html_e( 'Môžete ma kontaktovať', 'neziskovky-dobrovolnici' ); ?></label></p>
 		<?php endif; ?>
 
-		<p><button type="submit"><?php esc_html_e( 'Odoslať', 'neziskovky-dobrovolnici' ); ?></button></p>
+		<p><button type="submit" class="bdc-btn-dark"><?php esc_html_e( 'Odoslať', 'neziskovky-dobrovolnici' ); ?></button></p>
 	</form>
 	<?php
 	return ob_get_clean();

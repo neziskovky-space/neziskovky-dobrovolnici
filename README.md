@@ -7,8 +7,7 @@ WordPress plugin: volunteer management system.
 - Hourly cron sends a feedback email 30 days after signup, from the date set in settings.
 - One-time admin backfill for a whole year.
 - Public feedback page (`[nvms_feedback]`), responses in admin, CSV export.
-- Sends via Brevo template (params: `name`, `opportunity`, `organization`, `link_5`…`link_1`, `link_0`) or `wp_mail` fallback.
-
-Brevo key: `define( 'NVMS_BREVO_API_KEY', '…' );` in `wp-config.php`.
+- Sends via `wp_mail` with the built-in HTML template `templates/email-feedback.php` (site icon + site name; brand colours at the top of the file; logo overridable via the `nvms_email_logo_url` filter).
+  Deliverability depends on the site's mail setup (e.g. an SMTP plugin with SPF/DKIM for the sending domain).
 
 License: GPL-2.0-or-later
