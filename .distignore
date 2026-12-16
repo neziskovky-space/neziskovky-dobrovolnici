@@ -1,0 +1,6 @@
+.git
+.github
+.distignore
+bin
+tests
+README.md

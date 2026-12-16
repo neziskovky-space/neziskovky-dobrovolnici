@@ -1,0 +1,139 @@
+# Trunk-based: every merge to main is released and deployed to production.
+# Version = latest v* tag + bump (patch by default; [minor] / [major] in the merge commit message).
+# The version is stamped into the deployed files and recorded as a tag + GitHub release;
+# nothing is pushed to main, so main stays fully protected.
+name: Release & deploy
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Version bump (none = redeploy the latest version)
+        type: choice
+        options: [none, patch, minor, major]
+        default: none
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        php: ['7.4', '8.4'] # plugin minimum + server version
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+          tools: none
+      - run: find . -name '*.php' -not -path './.git/*' -print0 | xargs -0 -n1 php -l
+      - run: bash -n bin/*.sh
+
+  # Integration tests against a real WordPress + MySQL (tests/integration/run.php).
+  test:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: wp
+        ports: ['3306:3306']
+        options: --health-cmd="mysqladmin ping -proot" --health-interval=5s --health-timeout=5s --health-retries=20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: plugin
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.4'
+          extensions: mysqli
+          coverage: none
+          tools: wp-cli
+      - name: Install WordPress + plugin
+        run: |
+          wp core download --path=wp --quiet
+          wp config create --path=wp --dbname=wp --dbuser=root --dbpass=root --dbhost=127.0.0.1
+          wp core install --path=wp --url=http://localhost --title="Test Site" --admin_user=admin --admin_password=admin --admin_email=admin@example.com --skip-email
+          mkdir -p wp/wp-content/mu-plugins
+          cp plugin/tests/integration/stub-post-types.php wp/wp-content/mu-plugins/
+          cp -r plugin wp/wp-content/plugins/neziskovky-dobrovolnici
+          wp plugin activate neziskovky-dobrovolnici --path=wp
+      - name: Integration tests
+        run: WP_LOAD="$PWD/wp/wp-load.php" php -d zend.assertions=1 -d assert.exception=1 wp/wp-content/plugins/neziskovky-dobrovolnici/tests/integration/run.php
+
+  release-deploy:
+    needs: [lint, test]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # tag + release
+    environment:
+      name: production
+      url: https://dobrovolnictvoba.sk/
+    concurrency:
+      group: production # one release at a time; a newer queued merge replaces an older queued one
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # tags
+
+      - name: Version, tag, release
+        id: version
+        env:
+          INPUT: ${{ inputs.bump }}
+          MSG: ${{ github.event.head_commit.message }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          part=${INPUT:-patch}
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            case "$MSG" in
+              *"[major]"*) part=major ;;
+              *"[minor]"*) part=minor ;;
+            esac
+          fi
+          last=$(git tag --list 'v*' --sort=-v:refname | head -1)
+          v=$(bin/bump-version.sh "$part" ${last:+"${last#v}"})
+          if [ "$part" != none ]; then
+            git tag "v$v" "$GITHUB_SHA"
+            git push origin "v$v"
+            gh release create "v$v" --title "v$v" --generate-notes --verify-tag
+          fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "Releasing v$v ($part)"
+
+      - name: SSH key + pinned host key
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ vars.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      # Server key is restricted by rrsync to the plugin directory, so ":" is that directory.
+      - name: Rsync to VPS
+        run: >
+          rsync -rlptz --delete-after --delay-updates --chmod=D755,F644
+          --exclude-from=.distignore
+          -e "ssh -i ~/.ssh/deploy -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes"
+          ./ "${{ vars.DEPLOY_USER }}@${{ vars.DEPLOY_HOST }}:"
+
+      # Query string bypasses nz-cache, so PHP actually renders with the new code.
+      - name: Smoke test
+        run: |
+          for url in ${{ vars.SMOKE_URLS }}; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' "$url?nvms_deploy=${GITHUB_SHA::7}")
+            echo "$url -> $code"; [ "$code" = 200 ]
+          done
+          echo "### Deployed v${{ steps.version.outputs.version }}" >> "$GITHUB_STEP_SUMMARY"

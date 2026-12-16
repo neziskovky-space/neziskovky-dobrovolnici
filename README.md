@@ -10,4 +10,35 @@ WordPress plugin: volunteer management system.
 - Sends via `wp_mail` with the built-in HTML template `templates/email-feedback.php` (site icon + site name; brand colours at the top of the file; logo overridable via the `nvms_email_logo_url` filter).
   Deliverability depends on the site's mail setup (e.g. an SMTP plugin with SPF/DKIM for the sending domain).
 
+## Tests
+
+Integration tests run against a real WordPress and clean up after themselves (no real mail is sent):
+
+```
+WP_LOAD=/path/to/wp-load.php php -d zend.assertions=1 -d assert.exception=1 tests/integration/run.php
+```
+
+## Deploy
+
+Trunk-based: `main` = production, and `main` is protected (changes only via pull request with green lint; no force-push, no deletion — for anyone, including CI).
+
+Every merge to `main` → GitHub Actions lints (PHP 7.4 + 8.4), runs the integration tests (fresh WordPress + MySQL), computes the version (latest `v*` tag + bump), tags the merged commit, creates a GitHub release, rsyncs to the VPS (`/srv/www/wordpress/wp-content/plugins/neziskovky-dobrovolnici`) with the version stamped into the files, and smoke-tests the site. Files in `.distignore` are not deployed.
+
+- Version bump: **patch** by default; `[minor]` or `[major]` in the merge commit message bumps more. The version in `main` is only the base for the first release; the real version is the tag (and what WordPress shows on the server).
+- Redeploy without a new version: Actions → Release & deploy → Run workflow (bump `none`).
+- Pull requests run lint + tests (both required to merge); deploy secrets live in the `production` environment, available to `main` only.
+
+The `deploy` user's SSH key can only rsync into the plugin directory (rrsync). Settings live in the `production` environment:
+
+| Name | Kind | Value |
+|---|---|---|
+| `DEPLOY_SSH_KEY` | secret | private key of the deploy key pair |
+| `DEPLOY_HOST` | variable | VPS address |
+| `DEPLOY_USER` | variable | `deploy` |
+| `DEPLOY_KNOWN_HOSTS` | variable | `ssh-keyscan -t ed25519 <host>` output (pinned) |
+| `SMOKE_URLS` | variable | space-separated URLs that must return 200 |
+
+One-time server setup: `sudo bash bin/server-setup.sh "<public key>"`.
+Deploying does not activate the plugin; activate it per site: `wp --url=https://<site> plugin activate neziskovky-dobrovolnici`.
+
 License: GPL-2.0-or-later
