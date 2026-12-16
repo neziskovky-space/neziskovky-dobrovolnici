@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Neziskovky - Dobrovoľníci
  * Plugin URI:        https://neziskovky.space
- * Description:       Systém správy dobrovoľníkov. Hodnotiaci e-mail mesiac po prihlásení na ponuku, ukladanie a export spätnej väzby.
+ * Description:       Systém správy dobrovoľníkov: ponuky, organizácie a prístupy, prihlasovanie dobrovoľníkov, hodnotiaci e-mail a export spätnej väzby.
  * Version:           0.1.0
  * Requires at least: 6.0
  * Requires PHP:      7.4
@@ -23,6 +23,28 @@ require_once NVMS_DIR . 'includes/signups.php';
 require_once NVMS_DIR . 'includes/email.php';
 require_once NVMS_DIR . 'includes/feedback-page.php';
 
+// Moved from Code Snippets. Loads only once those snippets are deactivated (they run at plugins_loaded:1),
+// so deploying never double-hooks signups or emails.
+add_action(
+	'plugins_loaded',
+	function () {
+		if ( ! function_exists( 'set_post_title_from_acf_field' ) ) {
+			require_once NVMS_DIR . 'includes/access.php';
+			require_once NVMS_DIR . 'includes/volunteers.php';
+		} elseif ( is_admin() ) {
+			add_action(
+				'admin_notices',
+				function () {
+					if ( current_user_can( 'manage_options' ) ) {
+						echo '<div class="notice notice-warning"><p>Neziskovky - Dobrovoľníci: deaktivujte snippety „Volunteers Management“ a „AJAX Snippets“ (Snippets), ich kód je už v plugine.</p></div>';
+					}
+				}
+			);
+		}
+	},
+	20
+);
+
 if ( is_admin() ) {
 	require_once NVMS_DIR . 'includes/admin.php';
 }
@@ -41,11 +63,15 @@ function nvms_ensure_cron() {
 	if ( ! wp_next_scheduled( 'nvms_send_feedback_emails' ) ) {
 		wp_schedule_event( time() + HOUR_IN_SECONDS, 'hourly', 'nvms_send_feedback_emails' );
 	}
+	if ( defined( 'NVMS_ARCHIVE_HOOK' ) && ! wp_next_scheduled( NVMS_ARCHIVE_HOOK ) ) {
+		wp_schedule_event( time(), 'daily', NVMS_ARCHIVE_HOOK );
+	}
 }
 add_action( 'init', 'nvms_ensure_cron' );
 
 function nvms_deactivate() {
 	wp_clear_scheduled_hook( 'nvms_send_feedback_emails' );
+	wp_clear_scheduled_hook( 'archive_old_ponuka_posts_event' );
 }
 
 // Per site (multisite-safe): activation hooks don't run on every site of a network, so install lazily.

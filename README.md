@@ -2,6 +2,14 @@
 
 WordPress plugin: volunteer management system.
 
+## Ponuky, organizations, signup
+Moved from the Code Snippets snippets "Volunteers Management" and "AJAX Snippets" (`includes/access.php`, `includes/volunteers.php`). Loads only when those snippets are inactive.
+- Access: org managers (`um_custom_role_2`, user meta `organization`) see and edit their organizations and those organizations' ponuky; they can't delete what they didn't author. Site admins can manage users of their own site.
+- Post titles follow ACF name fields; ponuky past their `do` date are unpublished daily; 750-word limit on ponuka texts.
+- Registration (Ultimate Member) creates a draft organization and sends Brevo template 2.
+- Signup: AJAX action `send_email` (Oxygen template) → Brevo templates 1 (coordinator) and 6 (volunteer); saves the signup when the coordinator email is accepted.
+- Brevo API key: `define( 'NVMS_BREVO_API_KEY', '…' )` in wp-config.php, or Spätná väzba → Nastavenia. Never in code.
+
 ## Feedback email
 - Records signup date when a volunteer is added to a `ponuka` (ACF field `dobrovolnici`).
 - Hourly cron sends a feedback email 30 days after signup, from the date set in settings.

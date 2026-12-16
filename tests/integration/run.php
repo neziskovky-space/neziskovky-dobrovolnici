@@ -155,11 +155,73 @@ try {
 	assert( null === $wpdb->get_var( $wpdb->prepare( "SELECT signed_at FROM $t WHERE ponuka_id=%d", $p ) ), 'backfill date unknown' );
 	ok( 'backfill: one row per signup, date unknown' );
 
+	// Access control (moved from the snippet).
+	assert( function_exists( 'nvms_ajax_signup' ), 'snippet code loaded (deactivate the Code Snippets copies locally)' );
+	$org2    = wp_insert_post( array( 'post_type' => 'organizacia', 'post_title' => 'Other Org', 'post_status' => 'draft' ) );
+	$p2      = wp_insert_post( array( 'post_type' => 'ponuka', 'post_title' => 'Other Ponuka', 'post_status' => 'draft', 'post_author' => $u1 ) );
+	$users[] = $m = wp_insert_user( array( 'user_login' => 'nvms-test-m', 'user_email' => 'nvms-test-m@example.com', 'user_pass' => wp_generate_password(), 'role' => 'um_custom_role_2' ) );
+	update_post_meta( $p2, 'organizacia', array( (string) $org2 ) );
+	update_user_meta( $m, 'organization', array( (string) $org ) );
+	nvms_add_caps();
+	clean_user_cache( $m );
+	assert( user_can( $m, 'edit_post', $p ) && user_can( $m, 'edit_post', $org ), 'manager edits own org + its ponuka' );
+	assert( ! user_can( $m, 'edit_post', $p2 ) && ! user_can( $m, 'edit_post', $org2 ), 'not other org' );
+	assert( ! user_can( $m, 'delete_post', $p ), 'cannot delete others ponuka' );
+	assert( array( $p ) === nvms_visible_ids( $m, 'ponuka' ), 'admin list filtered' );
+	ok( 'access: manager edits own org + its ponuky only, cannot delete, list filtered' );
+
+	// Signup (AJAX send_email): Brevo mocked.
+	$reqs = array();
+	$code = 400;
+	add_filter(
+		'pre_http_request',
+		function ( $pre, $args, $url ) use ( &$reqs, &$code ) {
+			$reqs[] = array( 'url' => $url, 'args' => $args, 'body' => json_decode( $args['body'], true ) );
+			return array( 'response' => array( 'code' => $code, 'message' => '' ), 'body' => '{}', 'headers' => array(), 'cookies' => array() );
+		},
+		10,
+		3
+	);
+	add_filter( 'wp_doing_ajax', '__return_true' );
+	add_filter( 'wp_die_ajax_handler', function () { return function () { throw new Exception( 'die' ); }; } );
+	update_option( 'nvms_brevo_api_key', 'test-key' );
+	update_post_meta( $p, 'coordinator_email', 'koord@example.com' );
+	delete_post_meta( $p, 'dobrovolnici' );
+	$wpdb->delete( $t, array( 'ponuka_id' => $p ) );
+	wp_set_current_user( $u2 );
+	$signup = function () use ( $p ) {
+		$_POST = array( 'opportunity' => (string) $p, 'security_nonce' => wp_create_nonce( 'send_email_nonce' ) );
+		$_REQUEST = $_POST;
+		ob_start();
+		try {
+			nvms_ajax_signup();
+		} catch ( Exception $e ) {
+			assert( 'die' === $e->getMessage() );
+		}
+		return json_decode( ob_get_clean(), true );
+	};
+	$res = $signup();
+	assert( false === $res['success'] && ! get_post_meta( $p, 'dobrovolnici', true ), 'brevo fail → not signed up' );
+	$code = 201;
+	$reqs = array();
+	$res  = $signup();
+	assert( true === $res['success'] && array( $u2 ) === nvms_ids( get_post_meta( $p, 'dobrovolnici', true ) ), 'signed up' );
+	assert( 2 === count( $reqs ) && 'test-key' === $reqs[0]['args']['headers']['api-key'] && false !== $reqs[0]['args']['sslverify'], 'brevo calls' );
+	$to = wp_list_pluck( $reqs[0]['body']['to'], 'email' );
+	assert( in_array( 'koord@example.com', $to, true ) && 1 === $reqs[0]['body']['templateId'], 'coordinator email' );
+	assert( 'Test Org' === $reqs[1]['body']['params']['organization'] && 6 === $reqs[1]['body']['templateId'], 'volunteer email with org name' );
+	assert( 'signup' === $wpdb->get_var( $wpdb->prepare( "SELECT source FROM $t WHERE ponuka_id=%d AND user_id=%d", $p, $u2 ) ), 'feedback row' );
+	ok( 'signup: Brevo failure keeps user out; success saves signup, emails coordinator + volunteer, records feedback row' );
+
 	echo "ALL OK\n";
 } finally {
 	$wpdb->delete( $t, array( 'ponuka_id' => $p ) );
 	wp_delete_post( $p, true );
 	wp_delete_post( $org, true );
+	foreach ( array( $p2 ?? 0, $org2 ?? 0 ) as $id ) {
+		$id && wp_delete_post( $id, true );
+	}
+	delete_option( 'nvms_brevo_api_key' );
 	foreach ( $users as $u ) {
 		wp_delete_user( $u );
 	}
