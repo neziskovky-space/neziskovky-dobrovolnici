@@ -107,7 +107,16 @@ try {
 	assert( false !== strpos( $m['message'], get_option( 'nvms_color_brand', NVMS_COLOR_BRAND ) ), 'brand colour in email' );
 	assert( false !== strpos( $m['message'], 'Test Ponuka' ) && false !== strpos( $m['message'], 'Test Org' ), 'ponuka + org' );
 	assert( 6 === substr_count( $m['message'], $r0->token ), '6 rating links' );
-	ok( 'email: site name, brand colour, ponuka, organization, 6 links' );
+	assert( false !== strpos( $m['message'], 'Dobrý deň, Test!' ) && false !== strpos( $m['message'], 'Nedávno ste sa prihlásili' ), 'greeting + live intro' );
+	assert( false !== strpos( $m['message'], 'nám pomôže zlepšovať' ) && false !== strpos( $m['message'], 'Ako hodnotíte svoju dobrovoľnícku skúsenosť?' ) && false === strpos( $m['message'], 'organizáciám' ), 'copy' );
+	// No first name → plain greeting, never the username. One-time send → "V roku X".
+	$users[] = $u3 = wp_insert_user( array( 'user_login' => 'jana.novak92', 'user_email' => 'nvms-test-c@example.com', 'user_pass' => wp_generate_password() ) );
+	nvms_send_feedback_email( (object) array( 'token' => 'x', 'user_id' => $u3, 'ponuka_title' => 'P', 'org_name' => 'O', 'source' => 'backfill' ) );
+	$m3 = end( $mails )['message'];
+	array_pop( $mails );
+	assert( false !== strpos( $m3, 'Dobrý deň!' ) && false === strpos( $m3, 'jana.novak92' ), 'no username in greeting' );
+	assert( false !== strpos( $m3, 'V roku ' . nvms_backfill_year() . ' ste sa prihlásili' ), 'one-time intro' );
+	ok( 'email: site name, brand colour, ponuka, organization, 6 links, greeting (first name or none), year intro, copy' );
 
 	// Feedback page + saving.
 	$_GET = array( 't' => $r0->token, 'r' => '1' );
@@ -136,11 +145,26 @@ try {
 	$r0 = nvms_get_by_token( $r0->token );
 	assert( 1 === (int) $r0->rating && 'nevenoval' === $r0->reasons && 1 === (int) $r0->contact_ok && '=cmd hi' === $r0->comment, 'saved' );
 	ok( 'answer saved; unknown reasons dropped; HTML stripped' );
+	$alert = end( $mails );
+	assert( NVMS_ALERT_EMAIL === $alert['to'] && false !== strpos( $alert['message'], 'Môžeme kontaktovať: Áno' ) && false !== strpos( $alert['message'], 'Test Ponuka' ), 'alert on contact_ok' );
+	ok( 'alert email to BDC when contact requested' );
+	$_GET = array( 't' => $r0->token, 'done' => '1' );
+	assert( false !== strpos( nvms_render_feedback(), 'Pozrieť dobrovoľnícke ponuky' ) || ! nvms_offers_url(), 'offers link' );
+	update_option( 'nvms_offers_url', 'https://example.com/ponuky/' );
+	assert( false !== strpos( nvms_render_feedback(), 'https://example.com/ponuky/' ), 'offers link setting' );
+	delete_option( 'nvms_offers_url' );
+	ok( 'thank-you page links to ponuky' );
 
+	$n = count( $mails );
 	$post( array( 'nvms_token' => $r1->token, 'rating' => '0', 'reasons' => array( 'plany' ), 'contact_ok' => '1' ) );
 	$r1 = nvms_get_by_token( $r1->token );
 	assert( 0 === (int) $r1->rating && 'plany' === $r1->reasons && 0 === (int) $r1->contact_ok, 'no-show' );
-	ok( 'no-show: own reasons, contact checkbox ignored' );
+	assert( count( $mails ) === $n, 'no alert without contact/safety' );
+	$post( array( 'nvms_token' => $r1->token, 'rating' => '0', 'reasons' => array( 'neozvali' ), 'contact_ok' => '1' ) );
+	assert( 1 === (int) nvms_get_by_token( $r1->token )->contact_ok && count( $mails ) === $n + 1, 'no-show org silent → contact + alert' );
+	$post( array( 'nvms_token' => $r0->token, 'rating' => '2', 'reasons' => array( 'bezpecie' ) ) );
+	assert( false !== strpos( end( $mails )['message'], 'bezpečne' ), 'alert on unsafe' );
+	ok( 'no-show: own reasons; contact only when org did not reply; alerts on contact / unsafe only' );
 
 	// Admin helpers.
 	assert( "'=cmd" === nvms_csv_safe( '=cmd' ) && 'ok' === nvms_csv_safe( 'ok' ), 'csv injection' );
@@ -212,6 +236,20 @@ try {
 	assert( 'Test Org' === $reqs[1]['body']['params']['organization'] && 6 === $reqs[1]['body']['templateId'], 'volunteer email with org name' );
 	assert( 'signup' === $wpdb->get_var( $wpdb->prepare( "SELECT source FROM $t WHERE ponuka_id=%d AND user_id=%d", $p, $u2 ) ), 'feedback row' );
 	ok( 'signup: Brevo failure keeps user out; success saves signup, emails coordinator + volunteer, records feedback row' );
+
+	// Click in the email alone records the rating (page JS posts quick=1 on load), without submitting the form.
+	$tok = $wpdb->get_var( $wpdb->prepare( "SELECT token FROM $t WHERE ponuka_id=%d AND user_id=%d", $p, $u2 ) );
+	$_POST = array( 'nvms_token' => $tok, 'rating' => '4', 'quick' => '1' );
+	ob_start();
+	try {
+		nvms_handle_feedback_post();
+	} catch ( Exception $e ) {
+		assert( 'die' === $e->getMessage() );
+	}
+	ob_end_clean();
+	$q = nvms_get_by_token( $tok );
+	assert( 4 === (int) $q->rating && $q->responded_at && '' === (string) $q->comment, 'quick save' );
+	ok( 'rating saved on click, without submitting' );
 
 	echo "ALL OK\n";
 } finally {

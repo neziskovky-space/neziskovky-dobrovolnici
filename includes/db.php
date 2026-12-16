@@ -114,3 +114,27 @@ function nvms_reasons( $rating ) {
 	}
 	return array();
 }
+
+/** Human-readable values shared by the admin table, CSV and alert email. */
+function nvms_row_display( $row ) {
+	$user    = get_userdata( $row->user_id );
+	$rating  = null === $row->rating ? null : (int) $row->rating;
+	$labels  = null === $rating ? array() : nvms_reasons( $rating );
+	$reasons = array();
+	foreach ( array_filter( explode( ',', $row->reasons ) ) as $key ) {
+		$reasons[] = $labels[ $key ] ?? $key;
+	}
+	$date = function ( $utc ) {
+		return $utc ? get_date_from_gmt( $utc, 'j. n. Y' ) : '';
+	};
+
+	return array(
+		'volunteer' => $user ? ( trim( $user->first_name . ' ' . $user->last_name ) ?: $user->display_name ) : '(zmazaný)',
+		'email'     => $user ? $user->user_email : '',
+		'signed'    => 'backfill' === $row->source ? 'neznámy (hromadne)' : $date( $row->signed_at ),
+		'sent'      => $date( $row->sent_at ),
+		'rating'    => null === $rating ? '' : nvms_ratings()[ $rating ],
+		'reasons'   => implode( ', ', $reasons ),
+		'responded' => $date( $row->responded_at ),
+	);
+}
