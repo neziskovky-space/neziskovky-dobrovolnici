@@ -190,8 +190,11 @@ function nvms_render_responses() {
 		<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
 			<input type="hidden" name="action" value="nvms_test">
 			<?php wp_nonce_field( 'nvms_test' ); ?>
-			<p>Pošle ukážku na <strong><?php echo esc_html( wp_get_current_user()->user_email ); ?></strong>. Odpovede z ukážky sa neukladajú.</p>
-			<?php submit_button( 'Poslať ukážku', 'secondary', 'submit', false ); ?>
+			<p>Pošle ukážku na ľubovoľnú adresu (nemusí byť registrovaná na webe). Odpovede z ukážky sa neukladajú.</p>
+			<p>
+				<input type="email" name="to" required class="regular-text" value="<?php echo esc_attr( wp_get_current_user()->user_email ); ?>">
+				<?php submit_button( 'Poslať ukážku', 'secondary', 'submit', false ); ?>
+			</p>
 		</form>
 
 		<h2>Jednorazové rozoslanie za rok</h2>
@@ -326,7 +329,8 @@ function nvms_send_test() {
 		'ponuka_title' => 'Ukážková ponuka',
 		'org_name'     => 'Ukážková organizácia',
 	);
-	$result = nvms_send_feedback_email( $row, wp_get_current_user()->user_email );
+	$to     = sanitize_email( wp_unslash( $_POST['to'] ?? '' ) );
+	$result = is_email( $to ) ? nvms_send_feedback_email( $row, $to ) : 'Neplatná e-mailová adresa';
 	if ( true !== $result ) {
 		set_transient( 'nvms_test_error', $result, MINUTE_IN_SECONDS );
 	}
