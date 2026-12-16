@@ -2,7 +2,7 @@
 /**
  * Feedback email. Inline styles + tables only: email clients ignore <style> blocks and modern CSS.
  *
- * @var array $p name, opportunity, organization, link_0 … link_5.
+ * @var array $p name, year (one-time send, else 0), opportunity, organization, link_0 … link_5.
  */
 
 defined( 'ABSPATH' ) || exit;
@@ -29,7 +29,7 @@ $font  = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,san
 <title><?php echo esc_html( nvms_subject() ); ?></title>
 </head>
 <body style="margin:0;padding:0;background:<?php echo esc_attr( $bg ); ?>;">
-<div style="display:none;max-height:0;overflow:hidden;opacity:0;">Ako ste boli spokojný/á s ponukou <?php echo esc_html( $p['opportunity'] ); ?>? Stačí jedno kliknutie.</div>
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;">Ako hodnotíte svoju dobrovoľnícku skúsenosť s ponukou <?php echo esc_html( $p['opportunity'] ); ?>? Stačí jedno kliknutie.</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:<?php echo esc_attr( $bg ); ?>;">
 <tr><td align="center" style="padding:32px 16px;">
 	<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;">
@@ -50,7 +50,7 @@ $font  = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,san
 				<?php echo esc_html( $p['name'] ? 'Dobrý deň, ' . $p['name'] . '!' : 'Dobrý deň!' ); ?>
 			</h1>
 			<p style="margin:0 0 20px;font-size:16px;line-height:1.6;">
-				Nedávno ste sa prihlásili na dobrovoľnícku ponuku. Zaujíma nás, ako to dopadlo – vaša odpoveď pomôže nám aj organizáciám.
+				<?php echo esc_html( ! empty( $p['year'] ) ? 'V roku ' . $p['year'] : 'Nedávno' ); ?> ste sa prihlásili na dobrovoľnícku ponuku. Zaujíma nás, ako to dopadlo – vaša odpoveď nám pomôže zlepšovať dobrovoľnícke ponuky.
 			</p>
 
 			<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 28px;">
@@ -62,7 +62,7 @@ $font  = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,san
 				</td></tr>
 			</table>
 
-			<p style="margin:0 0 16px;font-size:17px;font-weight:700;color:<?php echo esc_attr( $brand ); ?>;">Ako ste boli spokojný/á?</p>
+			<p style="margin:0 0 16px;font-size:17px;font-weight:700;color:<?php echo esc_attr( $brand ); ?>;">Ako hodnotíte svoju dobrovoľnícku skúsenosť?</p>
 
 			<?php foreach ( $faces as $rating => $face ) : ?>
 				<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 10px;">

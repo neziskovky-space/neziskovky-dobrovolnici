@@ -8,6 +8,7 @@ defined( 'ABSPATH' ) || exit;
 
 const NVMS_DELAY_DAYS  = 30;
 const NVMS_BATCH       = 100;
+const NVMS_ALERT_EMAIL = 'dobrovolnictvo@dobrovolnictvoba.sk'; // Default; editable in settings.
 const NVMS_DAILY_LIMIT = 200; // Default; editable in settings. Keeps headroom under the mail provider's daily cap.
 const NVMS_AUTO_FROM   = '2027-01-01'; // Default; editable in settings.
 const NVMS_COLOR_BRAND  = '#2E2A4F'; // Defaults; per-site in settings.
@@ -66,7 +67,8 @@ function nvms_send_feedback_email( $row, $to = null ) {
 	}
 
 	$params = array(
-		'name'         => $user ? ( $user->first_name ? $user->first_name : $user->display_name ) : '',
+		'name'         => $user ? trim( $user->first_name ) : '', // only a real first name; never username/display name
+		'year'         => 'backfill' === ( $row->source ?? '' ) ? nvms_backfill_year() : 0,
 		'opportunity'  => $row->ponuka_title,
 		'organization' => $row->org_name,
 	);
@@ -93,6 +95,12 @@ function nvms_send_feedback_email( $row, $to = null ) {
 	remove_action( 'wp_mail_failed', $catcher );
 	remove_filter( 'wp_mail_from_name', $from_name );
 	return $sent ? true : $error;
+}
+
+/** Year of the one-time send (latest year run), for "V roku X ste sa prihlásili…". */
+function nvms_backfill_year() {
+	$done = array_keys( (array) get_option( 'nvms_backfill_done', array() ) );
+	return $done ? (int) max( $done ) : (int) current_time( 'Y' );
 }
 
 function nvms_subject() {

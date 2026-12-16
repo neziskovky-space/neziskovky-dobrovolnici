@@ -16,7 +16,7 @@ add_shortcode(
 		wp_add_inline_style(
 			'nvms-feedback',
 			// Theme's textarea:focus adds border+margin; the layout jump on blur swallowed clicks below it.
-			'.nvms-wrap{max-width:640px;margin:0 auto;padding:48px 20px}.nvms-wrap fieldset{border:0;padding:0;margin:0 0 16px}.nvms-wrap legend{font-weight:600;margin-bottom:8px}.nvms-wrap label{cursor:pointer}.nvms-wrap textarea,.nvms-wrap textarea:focus{box-sizing:border-box;padding:8px;margin:0;border-width:1px}.nvms-wrap textarea:focus{outline:2px solid currentColor}'
+			'.nvms-wrap{max-width:640px;margin:0 auto;padding:48px 20px}.nvms-wrap fieldset{border:0;padding:0;margin:0 0 16px}.nvms-wrap legend{font-weight:600;margin-bottom:8px}.nvms-wrap label{cursor:pointer}.nvms-wrap textarea,.nvms-wrap textarea:focus{box-sizing:border-box;padding:8px;margin:0;border-width:1px}.nvms-wrap textarea:focus{outline:2px solid currentColor}.nvms-noshow:not(:has(input[value=neozvali]:checked)) .nvms-contact{display:none}'
 		);
 		return '<div class="nvms-wrap">' . nvms_render_feedback() . '</div>';
 	}
@@ -76,10 +76,13 @@ function nvms_handle_feedback_post() {
 			$reasons            = array_map( 'sanitize_key', (array) wp_unslash( $_POST['reasons'] ?? array() ) );
 			$data['reasons']    = implode( ',', array_intersect( $reasons, array_keys( $allowed ) ) );
 			$data['comment']    = mb_substr( sanitize_textarea_field( wp_unslash( $_POST['comment'] ?? '' ) ), 0, 5000 );
-			$data['contact_ok'] = ( $allowed && $rating > 0 && ! empty( $_POST['contact_ok'] ) ) ? 1 : 0;
+			$data['contact_ok'] = ( ! empty( $_POST['contact_ok'] ) && nvms_contact_offered( $rating, explode( ',', $data['reasons'] ) ) ) ? 1 : 0;
 		}
 		global $wpdb;
 		$wpdb->update( nvms_table(), $data, array( 'id' => $row->id ) );
+		if ( ! $quick ) {
+			nvms_maybe_alert( nvms_get_by_token( $token ) );
+		}
 	}
 	// phpcs:enable
 
@@ -98,6 +101,47 @@ function nvms_handle_feedback_post() {
 	exit;
 }
 
+/** "Môžete ma kontaktovať": unhappy (1–2), or no-show because the organization didn't reply. */
+function nvms_contact_offered( $rating, array $reasons ) {
+	return ( $rating >= 1 && $rating <= 2 ) || ( 0 === $rating && in_array( 'neozvali', $reasons, true ) );
+}
+
+/** Answers BDC wants to act on immediately: contact requested, or felt unsafe. Emails the alert address. */
+function nvms_maybe_alert( $row ) {
+	$to = get_option( 'nvms_alert_email', NVMS_ALERT_EMAIL );
+	if ( ! $row || ! is_email( $to ) || ! ( $row->contact_ok || in_array( 'bezpecie', explode( ',', (string) $row->reasons ), true ) ) ) {
+		return;
+	}
+	$d    = nvms_row_display( $row );
+	$body = implode(
+		"\n",
+		array(
+			'Nová spätná väzba, ktorá si vyžaduje pozornosť:',
+			'',
+			'Dobrovoľník: ' . $d['volunteer'] . ' <' . $d['email'] . '>',
+			'Ponuka: ' . $row->ponuka_title,
+			'Organizácia: ' . $row->org_name,
+			'Hodnotenie: ' . $d['rating'],
+			'Dôvody: ' . ( $d['reasons'] ? $d['reasons'] : '–' ),
+			'Komentár: ' . ( $row->comment ? $row->comment : '–' ),
+			'Môžeme kontaktovať: ' . ( $row->contact_ok ? 'Áno' : 'Nie' ),
+			'',
+			admin_url( 'admin.php?page=nvms-feedback&answered=1' ),
+		)
+	);
+	wp_mail( $to, 'Spätná väzba: ' . $d['volunteer'] . ' – ' . $row->ponuka_title, $body, $d['email'] ? array( 'Reply-To: ' . $d['email'] ) : array() );
+}
+
+/** Link on the thank-you page: setting, else the site's "dobrovolnicke-ponuky" page. */
+function nvms_offers_url() {
+	$url = get_option( 'nvms_offers_url' );
+	if ( ! $url ) {
+		$page = get_page_by_path( 'dobrovolnicke-ponuky' );
+		$url  = $page ? get_permalink( $page ) : '';
+	}
+	return $url;
+}
+
 function nvms_render_feedback() {
 	// phpcs:disable WordPress.Security.NonceVerification
 	$token  = sanitize_key( wp_unslash( $_GET['t'] ?? '' ) );
@@ -110,7 +154,11 @@ function nvms_render_feedback() {
 		return '<p>' . esc_html__( 'Odkaz je neplatný alebo vypršal.', 'neziskovky-dobrovolnici' ) . '</p>';
 	}
 	if ( $done ) {
-		return '<p class="nvms-thanks">' . esc_html__( 'Ďakujeme za vašu spätnú väzbu!', 'neziskovky-dobrovolnici' ) . '</p>';
+		$html = '<h2 class="nvms-thanks">' . esc_html__( 'Ďakujeme za vašu spätnú väzbu!', 'neziskovky-dobrovolnici' ) . '</h2>';
+		if ( nvms_offers_url() ) {
+			$html .= '<p>' . esc_html__( 'Hľadáte ďalšiu príležitosť pomôcť?', 'neziskovky-dobrovolnici' ) . '</p><p><a class="bdc-btn-dark" href="' . esc_url( nvms_offers_url() ) . '">' . esc_html__( 'Pozrieť dobrovoľnícke ponuky', 'neziskovky-dobrovolnici' ) . '</a></p>';
+		}
+		return $html;
 	}
 	if ( ! isset( nvms_ratings()[ $rating ] ) ) {
 		return '<p>' . esc_html__( 'Odkaz je neplatný alebo vypršal.', 'neziskovky-dobrovolnici' ) . '</p>';
@@ -132,7 +180,7 @@ function nvms_render_feedback() {
 		$heading = 'Ďakujeme, že ste nám dali vedieť.';
 		$ask     = 'Prečo ste sa nakoniec nezúčastnili? (nepovinné)';
 	} elseif ( $reasons ) {
-		$heading = 'Je nám ľúto, že ste neboli spokojný/á.';
+		$heading = 'Je nám ľúto, že vaša skúsenosť nebola dobrá.';
 		$ask     = 'Čo sa nepodarilo? Môžete označiť viac možností.';
 	} else {
 		$heading = 'Ďakujeme za vaše hodnotenie!';
@@ -141,7 +189,7 @@ function nvms_render_feedback() {
 
 	ob_start();
 	?>
-	<form class="nvms-feedback" method="post">
+	<form class="nvms-feedback<?php echo 0 === $rating ? ' nvms-noshow' : ''; ?>" method="post">
 		<input type="hidden" name="nvms_token" value="<?php echo esc_attr( $token ); ?>">
 		<input type="hidden" name="rating" value="<?php echo esc_attr( $rating ); ?>">
 		<h2><?php echo esc_html( $heading ); ?></h2>
@@ -161,8 +209,11 @@ function nvms_render_feedback() {
 			<textarea id="nvms-comment" name="comment" rows="4" maxlength="5000" style="width:100%"></textarea>
 		</p>
 
-		<?php if ( $reasons && $rating > 0 ) : ?>
-			<p><label><input type="checkbox" name="contact_ok" value="1"> <?php esc_html_e( 'Môžete ma kontaktovať', 'neziskovky-dobrovolnici' ); ?></label></p>
+		<?php if ( nvms_contact_offered( $rating, array( 'neozvali' ) ) ) : ?>
+			<p class="nvms-contact"><label><input type="checkbox" name="contact_ok" value="1"> <?php esc_html_e( 'Môžete ma kontaktovať', 'neziskovky-dobrovolnici' ); ?></label>
+			<?php if ( 0 === $rating ) : ?>
+				<br><small><?php esc_html_e( 'Radi vám pomôžeme nájsť inú ponuku.', 'neziskovky-dobrovolnici' ); ?></small>
+			<?php endif; ?></p>
 		<?php endif; ?>
 
 		<p><button type="submit" class="bdc-btn-dark"><?php esc_html_e( 'Odoslať', 'neziskovky-dobrovolnici' ); ?></button></p>

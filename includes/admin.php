@@ -41,6 +41,8 @@ function nvms_register_settings() {
 	};
 	register_setting( 'nvms', 'nvms_color_brand', array( 'default' => NVMS_COLOR_BRAND, 'sanitize_callback' => $color( NVMS_COLOR_BRAND ) ) );
 	register_setting( 'nvms', 'nvms_color_accent', array( 'default' => NVMS_COLOR_ACCENT, 'sanitize_callback' => $color( NVMS_COLOR_ACCENT ) ) );
+	register_setting( 'nvms', 'nvms_alert_email', array( 'default' => NVMS_ALERT_EMAIL, 'sanitize_callback' => 'sanitize_email' ) );
+	register_setting( 'nvms', 'nvms_offers_url', array( 'sanitize_callback' => 'esc_url_raw' ) );
 	register_setting( 'nvms', 'nvms_daily_limit', array( 'default' => NVMS_DAILY_LIMIT, 'sanitize_callback' => 'absint' ) );
 	register_setting(
 		'nvms',
@@ -79,6 +81,28 @@ function nvms_register_settings() {
 		function () {
 			printf( '<input type="date" name="nvms_auto_from" value="%s">', esc_attr( get_option( 'nvms_auto_from', NVMS_AUTO_FROM ) ) );
 			printf( '<p class="description">E-mail odíde %d dní po prihlásení, najskôr od tohto dátumu.</p>', (int) NVMS_DELAY_DAYS );
+		},
+		'nvms-settings',
+		'nvms_main'
+	);
+
+	add_settings_field(
+		'nvms_alert_email',
+		'Upozornenia na odpovede',
+		function () {
+			printf( '<input type="email" name="nvms_alert_email" value="%s" class="regular-text">', esc_attr( get_option( 'nvms_alert_email', NVMS_ALERT_EMAIL ) ) );
+			echo '<p class="description">Príde e-mail, keď dobrovoľník zaškrtne „Môžete ma kontaktovať“ alebo „Necítil/a som sa tam dobre alebo bezpečne“. Prázdne = vypnuté.</p>';
+		},
+		'nvms-settings',
+		'nvms_main'
+	);
+
+	add_settings_field(
+		'nvms_offers_url',
+		'Odkaz na ponuky',
+		function () {
+			printf( '<input type="url" name="nvms_offers_url" value="%s" class="regular-text" placeholder="%s">', esc_attr( get_option( 'nvms_offers_url' ) ), esc_attr( nvms_offers_url() ) );
+			echo '<p class="description">Tlačidlo „Pozrieť dobrovoľnícke ponuky“ na stránke s poďakovaním. Prázdne = stránka /dobrovolnicke-ponuky/.</p>';
 		},
 		'nvms-settings',
 		'nvms_main'
@@ -230,6 +254,7 @@ function nvms_render_responses() {
 			<p>Pošle ukážku na ľubovoľnú adresu (nemusí byť registrovaná na webe). Odpovede z ukážky sa neukladajú.</p>
 			<p>
 				<input type="email" name="to" required class="regular-text" value="<?php echo esc_attr( wp_get_current_user()->user_email ); ?>">
+				<label><input type="checkbox" name="backfill" value="1" <?php checked( ! get_option( 'nvms_backfill_done' ) ); ?>> ako jednorazové rozoslanie („V roku <?php echo (int) nvms_backfill_year(); ?> ste sa prihlásili…“)</label>
 				<?php submit_button( 'Poslať ukážku', 'secondary', 'submit', false ); ?>
 			</p>
 		</form>
@@ -250,30 +275,6 @@ function nvms_render_responses() {
 		</form>
 	</div>
 	<?php
-}
-
-/** Human-readable values shared by the table and the CSV. */
-function nvms_row_display( $row ) {
-	$user    = get_userdata( $row->user_id );
-	$rating  = null === $row->rating ? null : (int) $row->rating;
-	$labels  = null === $rating ? array() : nvms_reasons( $rating );
-	$reasons = array();
-	foreach ( array_filter( explode( ',', $row->reasons ) ) as $key ) {
-		$reasons[] = $labels[ $key ] ?? $key;
-	}
-	$date = function ( $utc ) {
-		return $utc ? get_date_from_gmt( $utc, 'j. n. Y' ) : '';
-	};
-
-	return array(
-		'volunteer' => $user ? ( trim( $user->first_name . ' ' . $user->last_name ) ?: $user->display_name ) : '(zmazaný)',
-		'email'     => $user ? $user->user_email : '',
-		'signed'    => 'backfill' === $row->source ? 'neznámy (hromadne)' : $date( $row->signed_at ),
-		'sent'      => $date( $row->sent_at ),
-		'rating'    => null === $rating ? '' : nvms_ratings()[ $rating ],
-		'reasons'   => implode( ', ', $reasons ),
-		'responded' => $date( $row->responded_at ),
-	);
 }
 
 /* ---------- Actions ---------- */
@@ -365,6 +366,7 @@ function nvms_send_test() {
 		'user_id'      => get_current_user_id(),
 		'ponuka_title' => 'Ukážková ponuka',
 		'org_name'     => 'Ukážková organizácia',
+		'source'       => empty( $_POST['backfill'] ) ? 'signup' : 'backfill',
 	);
 	$to     = sanitize_email( wp_unslash( $_POST['to'] ?? '' ) );
 	$result = is_email( $to ) ? nvms_send_feedback_email( $row, $to ) : 'Neplatná e-mailová adresa';
