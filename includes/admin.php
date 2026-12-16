@@ -41,6 +41,7 @@ function nvms_register_settings() {
 	};
 	register_setting( 'nvms', 'nvms_color_brand', array( 'default' => NVMS_COLOR_BRAND, 'sanitize_callback' => $color( NVMS_COLOR_BRAND ) ) );
 	register_setting( 'nvms', 'nvms_color_accent', array( 'default' => NVMS_COLOR_ACCENT, 'sanitize_callback' => $color( NVMS_COLOR_ACCENT ) ) );
+	register_setting( 'nvms', 'nvms_daily_limit', array( 'default' => NVMS_DAILY_LIMIT, 'sanitize_callback' => 'absint' ) );
 	register_setting( 'nvms', 'nvms_email_logo', array( 'sanitize_callback' => 'esc_url_raw' ) );
 
 	add_settings_section( 'nvms_main', '', '__return_false', 'nvms-settings' );
@@ -68,6 +69,17 @@ function nvms_register_settings() {
 		function () {
 			printf( '<input type="date" name="nvms_auto_from" value="%s">', esc_attr( get_option( 'nvms_auto_from', NVMS_AUTO_FROM ) ) );
 			printf( '<p class="description">E-mail odíde %d dní po prihlásení, najskôr od tohto dátumu.</p>', (int) NVMS_DELAY_DAYS );
+		},
+		'nvms-settings',
+		'nvms_main'
+	);
+
+	add_settings_field(
+		'nvms_daily_limit',
+		'Max. e-mailov za 24 hodín',
+		function () {
+			printf( '<input type="number" min="0" name="nvms_daily_limit" value="%d" class="small-text">', (int) get_option( 'nvms_daily_limit', NVMS_DAILY_LIMIT ) );
+			echo '<p class="description">Nechajte rezervu pod denným limitom e-mailovej služby (napr. Brevo 300/deň) pre ostatné e-maily webu. Zvyšok sa pošle v ďalších dňoch.</p>';
 		},
 		'nvms-settings',
 		'nvms_main'

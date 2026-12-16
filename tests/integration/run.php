@@ -92,6 +92,14 @@ try {
 	assert( 1 === count( $mails ), 'exactly one mail' );
 	ok( '30+ days old → one email; fresh signup → none; no duplicates' );
 
+	// Daily cap: one sent in last 24h, cap 1 → second due row waits.
+	update_option( 'nvms_daily_limit', 1 );
+	$wpdb->query( $wpdb->prepare( "UPDATE $t SET signed_at = %s WHERE id=%d", gmdate( 'Y-m-d H:i:s', time() - 31 * DAY_IN_SECONDS ), $rows[1]->id ) );
+	nvms_send_due_emails();
+	assert( ! nvms_get_by_token( $rows[1]->token )->sent_at && 1 === count( $mails ), 'cap holds' );
+	$wpdb->query( $wpdb->prepare( "UPDATE $t SET signed_at = NOW() WHERE id=%d", $rows[1]->id ) );
+	ok( 'daily cap: nothing beyond the 24h limit' );
+
 	// Email content.
 	$m = $mails[0];
 	assert( 'nvms-test-a@example.com' === $m['to'], 'recipient' );
@@ -156,4 +164,5 @@ try {
 		wp_delete_user( $u );
 	}
 	update_option( 'nvms_auto_from', $opt_auto );
+	delete_option( 'nvms_daily_limit' );
 }

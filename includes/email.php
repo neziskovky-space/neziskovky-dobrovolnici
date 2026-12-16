@@ -8,6 +8,7 @@ defined( 'ABSPATH' ) || exit;
 
 const NVMS_DELAY_DAYS  = 30;
 const NVMS_BATCH       = 100;
+const NVMS_DAILY_LIMIT = 200; // Default; editable in settings. Keeps headroom under the mail provider's daily cap.
 const NVMS_AUTO_FROM   = '2027-01-01'; // Default; editable in settings.
 const NVMS_COLOR_BRAND  = '#2E2A4F'; // Defaults; per-site in settings.
 const NVMS_COLOR_ACCENT = '#E4572E';
@@ -23,8 +24,16 @@ function nvms_send_due_emails() {
 		$where .= $wpdb->prepare( ' OR signed_at <= %s', gmdate( 'Y-m-d H:i:s', time() - NVMS_DELAY_DAYS * DAY_IN_SECONDS ) );
 	}
 
+	// Rolling 24h cap so a big backfill can't exhaust the provider's daily quota.
+	// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+	$sent  = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM $table WHERE sent_at >= %s", gmdate( 'Y-m-d H:i:s', time() - DAY_IN_SECONDS ) ) );
+	$limit = min( NVMS_BATCH, (int) get_option( 'nvms_daily_limit', NVMS_DAILY_LIMIT ) - $sent );
+	if ( $limit <= 0 ) {
+		return;
+	}
+
 	// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $where built with prepare() above.
-	$rows = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM $table WHERE sent_at IS NULL AND ($where) ORDER BY id LIMIT %d", NVMS_BATCH ) );
+	$rows = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM $table WHERE sent_at IS NULL AND ($where) ORDER BY id LIMIT %d", $limit ) );
 
 	foreach ( $rows as $row ) {
 		$result = nvms_send_feedback_email( $row );
