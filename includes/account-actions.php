@@ -30,6 +30,10 @@ function nvms_account_handle_post() {
 	if ( 'withdraw' === $action ) {
 		$id = absint( $_POST['ponuka_id'] ?? 0 );
 		nvms_account_redirect( add_query_arg( array( 'nvms_msg' => nvms_withdraw( $user->ID, $id ), 'nvms_p' => $id ), $back ) );
+	} elseif ( 'profile' === $action ) {
+		if ( ! nvms_save_profile( $user->ID, wp_unslash( $_POST ) ) ) {
+			nvms_account_redirect( add_query_arg( 'nvms_msg', 'saved', $back ) );
+		} // else: errors kept in nvms_profile_state(), page renders the form again
 	}
 	// phpcs:enable
 }
@@ -61,4 +65,64 @@ function nvms_notify_withdraw( $user_id, $ponuka_id ) {
 	if ( ! wp_mail( $to, 'Dobrovoľník sa odhlásil z ponuky ' . $title, $body, $headers ) ) {
 		error_log( "nvms: withdraw mail failed (ponuka $ponuka_id, user $user_id)" ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions
 	}
+}
+
+/** Request-scoped form state for re-rendering after validation errors. */
+function nvms_profile_state( $set = null ) {
+	static $state = array( 'errors' => array(), 'input' => array() );
+	if ( null !== $set ) {
+		$state = $set;
+	}
+	return $state;
+}
+
+function nvms_profile_clean( array $raw ) {
+	$gender = (string) ( $raw['volunteer_gender'] ?? '' );
+	$okres  = (string) ( $raw['okres'] ?? '' );
+	return array(
+		'first_name'       => sanitize_text_field( (string) ( $raw['first_name'] ?? '' ) ),
+		'last_name'        => sanitize_text_field( (string) ( $raw['last_name'] ?? '' ) ),
+		'user_email'       => sanitize_email( (string) ( $raw['user_email'] ?? '' ) ),
+		'telephone'        => sanitize_text_field( (string) ( $raw['telephone'] ?? '' ) ),
+		'volunteer_gender' => in_array( $gender, NVMS_GENDERS, true ) ? $gender : '',
+		'oblasti'          => array_values( array_intersect( nvms_oblasti_choices(), array_map( 'strval', (array) ( $raw['oblasti'] ?? array() ) ) ) ),
+		'okres'            => in_array( $okres, NVMS_OKRESY, true ) ? $okres : '',
+		'newsletter'       => ! empty( $raw['newsletter'] ),
+	);
+}
+
+/** @return array Field => error message. Empty = saved. */
+function nvms_save_profile( $user_id, array $raw ) {
+	$v = nvms_profile_clean( $raw );
+	$e = array();
+	foreach ( array( 'first_name' => 'Vyplňte meno.', 'last_name' => 'Vyplňte priezvisko.', 'telephone' => 'Vyplňte telefón.' ) as $key => $message ) {
+		if ( '' === $v[ $key ] ) {
+			$e[ $key ] = $message;
+		}
+	}
+	$owner = $v['user_email'] ? email_exists( $v['user_email'] ) : false;
+	if ( ! is_email( $v['user_email'] ) ) {
+		$e['user_email'] = 'Zadajte platný e-mail.';
+	} elseif ( $owner && (int) $owner !== (int) $user_id ) {
+		$e['user_email'] = 'Tento e-mail už používa iný účet.';
+	}
+	if ( ! $e ) {
+		$r = wp_update_user( array( 'ID' => $user_id, 'first_name' => $v['first_name'], 'last_name' => $v['last_name'], 'user_email' => $v['user_email'] ) ); // WP notifies the old address on email change
+		if ( is_wp_error( $r ) ) {
+			$e['user_email'] = $r->get_error_message();
+		}
+	}
+	if ( $e ) {
+		nvms_profile_state( array( 'errors' => $e, 'input' => $v ) );
+		return $e;
+	}
+	update_user_meta( $user_id, 'telephone', $v['telephone'] );
+	update_user_meta( $user_id, 'volunteer_gender', $v['volunteer_gender'] );
+	update_user_meta( $user_id, 'nvms_oblasti', $v['oblasti'] );
+	update_user_meta( $user_id, 'nvms_okres', $v['okres'] );
+	update_user_meta( $user_id, 'newsletter', $v['newsletter'] ? array( NVMS_NEWSLETTER_LABEL ) : array() ); // UM checkbox format
+	if ( function_exists( 'UM' ) && method_exists( UM()->user(), 'remove_cache' ) ) {
+		UM()->user()->remove_cache( $user_id );
+	}
+	return array();
 }

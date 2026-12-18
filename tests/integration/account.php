@@ -168,6 +168,42 @@ try {
 	wp_set_current_user( $vol );
 	ok( 'withdraw: removed, feedback email cancelled, coordinator notified; past / bad nonce / non-volunteer refused' );
 
+	// Profile.
+	$profile = array(
+		'nvms_account'     => 'profile',
+		'_wpnonce'         => wp_create_nonce( 'nvms_profile' ),
+		'first_name'       => '',
+		'last_name'        => 'Nová',
+		'user_email'       => 'nvms-acc-o@example.com', // taken by $other
+		'telephone'        => '0905 123 456',
+		'volunteer_gender' => 'žena',
+		'oblasti'          => array( 'Seniori', '<b>Hack</b>' ),
+		'okres'            => 'Senec',
+		'newsletter'       => '1',
+	);
+	assert( '' === $post( $profile ), 'invalid: no redirect' );
+	$state = nvms_profile_state();
+	assert( isset( $state['errors']['first_name'], $state['errors']['user_email'] ) && 'Nová' === $state['input']['last_name'], 'errors + kept input' );
+	assert( 'nvms-acc-v@example.com' === get_userdata( $vol )->user_email, 'nothing saved' );
+	$_GET = array( 'tab' => 'profil' );
+	assert( false !== strpos( nvms_render_account(), 'Tento e-mail už používa iný účet' ), 'error rendered' );
+	nvms_profile_state( array( 'errors' => array(), 'input' => array() ) );
+
+	$profile['first_name'] = 'Mária';
+	$profile['user_email'] = 'nvms-acc-v2@example.com';
+	$loc                   = $post( $profile );
+	clean_user_cache( $vol );
+	$u = get_userdata( $vol );
+	assert( false !== strpos( $loc, 'nvms_msg=saved' ) && 'nvms-acc-v2@example.com' === $u->user_email, 'saved email' );
+	assert( array( 'Seniori' ) === get_user_meta( $vol, 'nvms_oblasti', true ) && 'Senec' === get_user_meta( $vol, 'nvms_okres', true ), 'oblasti filtered, okres' );
+	assert( array( NVMS_NEWSLETTER_LABEL ) === get_user_meta( $vol, 'newsletter', true ) && 'žena' === get_user_meta( $vol, 'volunteer_gender', true ), 'UM formats' );
+	assert( 100 === nvms_profile_completeness( $vol ), 'complete' );
+	unset( $profile['newsletter'] );
+	$post( $profile );
+	assert( array() === get_user_meta( $vol, 'newsletter', true ), 'newsletter off' );
+	$_GET = array();
+	ok( 'profile: validation keeps input, duplicate email refused, saves UM-compatible meta, oblasti limited to choices' );
+
 	echo "ALL OK\n";
 } finally {
 	foreach ( $posts as $id ) {
