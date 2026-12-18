@@ -204,6 +204,18 @@ try {
 	$_GET = array();
 	ok( 'profile: validation keeps input, duplicate email refused, saves UM-compatible meta, oblasti limited to choices' );
 
+	// Switch: login redirect + menu label.
+	$item = (object) array( 'ID' => 999999, 'title' => 'Prihlásenie', 'url' => home_url( '/prihlasenie/' ) );
+	update_option( 'nvms_account_enabled', 0 );
+	assert( '/' === apply_filters( 'um_login_redirect_url', '/', $vol ), 'off: redirect unchanged' );
+	assert( 'Prihlásenie' === apply_filters( 'wp_nav_menu_objects', array( clone $item ), new stdClass() )[0]->title, 'off: menu unchanged' );
+	update_option( 'nvms_account_enabled', 1 );
+	assert( nvms_account_url() === apply_filters( 'um_login_redirect_url', '/', $vol ), 'on: volunteer → account' );
+	assert( '/' === apply_filters( 'um_login_redirect_url', '/', $coord ), 'on: coordinator unchanged' );
+	$menu = apply_filters( 'wp_nav_menu_objects', array( clone $item ), new stdClass() );
+	assert( 'Môj účet' === $menu[0]->title && nvms_account_url() === $menu[0]->url, 'on: menu label for volunteer' );
+	ok( 'switch: login redirect + menu label only when on, only for volunteers' );
+
 	// Delete account (last: removes $vol).
 	$adm = $mkuser( 'nvms-acc-a', 'administrator' );
 	get_userdata( $adm )->add_role( 'um_custom_role_1' );

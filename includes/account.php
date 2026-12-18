@@ -329,3 +329,31 @@ function nvms_render_profile_tab( $user ) {
 	<?php
 	return ob_get_clean();
 }
+
+/* ---------- Behind the switch ---------- */
+
+add_filter(
+	'um_login_redirect_url',
+	function ( $url, $user_id ) {
+		return nvms_account_enabled() && nvms_is_volunteer( get_userdata( $user_id ) ) && nvms_account_url() ? nvms_account_url() : $url;
+	},
+	10,
+	2
+);
+
+/** Logged-in volunteers: the "Prihlásenie" menu item becomes "Môj účet". */
+add_filter(
+	'wp_nav_menu_objects',
+	function ( $items ) {
+		if ( ! nvms_account_enabled() || ! nvms_is_volunteer() || ! nvms_account_url() ) {
+			return $items;
+		}
+		foreach ( $items as $item ) {
+			if ( false !== strpos( (string) $item->url, '/prihlasenie' ) ) {
+				$item->title = 'Môj účet';
+				$item->url   = nvms_account_url();
+			}
+		}
+		return $items;
+	}
+);

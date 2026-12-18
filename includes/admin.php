@@ -43,6 +43,8 @@ function nvms_register_settings() {
 	register_setting( 'nvms', 'nvms_color_accent', array( 'default' => NVMS_COLOR_ACCENT, 'sanitize_callback' => $color( NVMS_COLOR_ACCENT ) ) );
 	register_setting( 'nvms', 'nvms_alert_email', array( 'default' => NVMS_ALERT_EMAIL, 'sanitize_callback' => 'sanitize_email' ) );
 	register_setting( 'nvms', 'nvms_offers_url', array( 'sanitize_callback' => 'esc_url_raw' ) );
+	register_setting( 'nvms', 'nvms_account_enabled', array( 'sanitize_callback' => 'absint' ) );
+	register_setting( 'nvms', 'nvms_account_page_id', array( 'sanitize_callback' => 'absint' ) );
 	register_setting( 'nvms', 'nvms_daily_limit', array( 'default' => NVMS_DAILY_LIMIT, 'sanitize_callback' => 'absint' ) );
 	register_setting(
 		'nvms',
@@ -103,6 +105,27 @@ function nvms_register_settings() {
 		function () {
 			printf( '<input type="url" name="nvms_offers_url" value="%s" class="regular-text" placeholder="%s">', esc_attr( get_option( 'nvms_offers_url' ) ), esc_attr( nvms_offers_url() ) );
 			echo '<p class="description">Tlačidlo „Pozrieť dobrovoľnícke ponuky“ na stránke s poďakovaním. Prázdne = stránka /dobrovolnicke-ponuky/.</p>';
+		},
+		'nvms-settings',
+		'nvms_main'
+	);
+
+	add_settings_field(
+		'nvms_account_enabled',
+		'Môj účet pre dobrovoľníkov',
+		function () {
+			printf( '<label><input type="checkbox" name="nvms_account_enabled" value="1"%s> Zapnúť Môj účet</label>', checked( (bool) get_option( 'nvms_account_enabled' ), true, false ) );
+			echo '<p class="description">Po prihlásení dobrovoľník príde na stránku účtu a položka menu „Prihlásenie“ sa zmení na „Môj účet“. Vypnuté = stránka funguje len cez priamy odkaz (na ukážku).</p>';
+			wp_dropdown_pages(
+				array(
+					'name'             => 'nvms_account_page_id',
+					'selected'         => (int) get_option( 'nvms_account_page_id' ),
+					'show_option_none' => '—',
+				)
+			);
+			if ( nvms_account_url() ) {
+				printf( ' <a href="%s" target="_blank">Zobraziť</a>', esc_url( nvms_account_url() ) );
+			}
 		},
 		'nvms-settings',
 		'nvms_main'
