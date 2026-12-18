@@ -58,7 +58,7 @@ function nvms_notify_withdraw( $user_id, $ponuka_id ) {
 	}
 	$name  = trim( $u->first_name . ' ' . $u->last_name );
 	$name  = $name ? $name : $u->display_name;
-	$title = get_the_title( $ponuka_id );
+	$title = get_post_field( 'post_title', $ponuka_id );
 	$phone = (string) get_user_meta( $user_id, 'telephone', true );
 	$body  = "Dobrý deň,\n\n"
 		. sprintf( "dobrovoľník/čka %s sa odhlásil/a z ponuky „%s“.\n\n", $name, $title )
@@ -139,6 +139,9 @@ function nvms_delete_account( $user_id, $typed_email ) {
 	$user = get_userdata( $user_id );
 	if ( ! $user || ! nvms_is_volunteer( $user ) || is_super_admin( $user_id ) || user_can( $user, 'manage_options' ) || 0 !== strcasecmp( trim( $typed_email ), $user->user_email ) ) {
 		return false;
+	}
+	if ( get_posts( array( 'author' => $user_id, 'post_type' => array( 'ponuka', 'organizacia', 'post', 'page' ), 'post_status' => array_keys( get_post_stati() ), 'numberposts' => 1, 'fields' => 'ids' ) ) ) {
+		return false; // would reassign/delete authored content; count_user_posts() ignores drafts
 	}
 	$list = nvms_user_ponuky( $user_id );
 	foreach ( array_merge( $list['current'], $list['past'] ) as $ponuka ) {

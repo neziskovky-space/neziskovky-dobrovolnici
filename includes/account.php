@@ -7,19 +7,29 @@
 defined( 'ABSPATH' ) || exit;
 
 function nvms_maybe_create_account_page() {
-	if ( get_post( (int) get_option( 'nvms_account_page_id' ) ) ) {
+	global $wpdb;
+	if ( 'publish' === get_post_status( (int) get_option( 'nvms_account_page_id' ) ) ) {
 		return;
 	}
-	$existing = get_page_by_path( 'moj-ucet' );
-	$id       = $existing && has_shortcode( $existing->post_content, 'nvms_ucet' ) ? $existing->ID : wp_insert_post( // never take over an unrelated page (prod has a leftover WooCommerce /moj-ucet/)
-		array(
-			'post_type'    => 'page',
-			'post_status'  => 'publish',
-			'post_title'   => 'Môj účet',
-			'post_name'    => 'moj-ucet',
-			'post_content' => '[nvms_ucet]',
-		)
-	);
+	// Reuse a published page carrying our shortcode; never an unrelated one (prod has a leftover WooCommerce /moj-ucet/).
+	$id = (int) $wpdb->get_var( $wpdb->prepare( "SELECT ID FROM {$wpdb->posts} WHERE post_type = 'page' AND post_status = 'publish' AND post_content LIKE %s ORDER BY ID LIMIT 1", '%' . $wpdb->esc_like( '[nvms_ucet]' ) . '%' ) );
+	if ( ! $id ) {
+		// Atomic lock against concurrent requests right after a deploy; a lock older than 60 s is stale.
+		if ( ! add_option( 'nvms_account_page_lock', time(), '', 'no' ) ) {
+			if ( time() - (int) get_option( 'nvms_account_page_lock' ) < 60 || ! delete_option( 'nvms_account_page_lock' ) || ! add_option( 'nvms_account_page_lock', time(), '', 'no' ) ) {
+				return;
+			}
+		}
+		$id = wp_insert_post(
+			array(
+				'post_type'    => 'page',
+				'post_status'  => 'publish',
+				'post_title'   => 'Môj účet',
+				'post_name'    => 'moj-ucet',
+				'post_content' => '[nvms_ucet]',
+			)
+		);
+	}
 	if ( $id && ! is_wp_error( $id ) ) {
 		update_option( 'nvms_account_page_id', $id );
 	}
@@ -122,7 +132,8 @@ function nvms_account_notice() {
 	if ( ! isset( $map[ $msg ] ) ) {
 		return '';
 	}
-	return '<p class="nvms-notice" role="status">' . esc_html( sprintf( $map[ $msg ], $pid && 'publish' === get_post_status( $pid ) ? get_the_title( $pid ) : '' ) ) . '</p>';
+	$title = $pid && 'publish' === get_post_status( $pid ) ? get_the_title( $pid ) : '';
+	return '<p class="nvms-notice" role="status">' . esc_html( $title ? sprintf( $map[ $msg ], $title ) : ( 'withdrawn' === $msg ? 'Boli ste odhlásený/á z ponuky.' : $map[ $msg ] ) ) . '</p>';
 }
 
 function nvms_render_account() {
@@ -209,6 +220,7 @@ function nvms_format_ymd( $ymd ) {
 function nvms_render_ponuka_row( $ponuka, $user_id, $current ) {
 	$id    = $ponuka->ID;
 	$title = get_the_title( $ponuka );
+	$plain = get_post_field( 'post_title', $id );
 	$orgs  = nvms_ids( get_post_meta( $id, 'organizacia', true ) );
 	$od    = nvms_format_ymd( get_post_meta( $id, 'konanie_od', true ) );
 	$do    = nvms_format_ymd( get_post_meta( $id, 'konanie_do', true ) );
@@ -236,7 +248,7 @@ function nvms_render_ponuka_row( $ponuka, $user_id, $current ) {
 		</div>
 		<div class="nvms-acc-act">
 			<?php if ( $current ) : ?>
-				<form method="post" onsubmit="return confirm(<?php echo esc_attr( wp_json_encode( 'Naozaj chcete zrušiť prihlásenie na ponuku „' . $title . '“?' ) ); ?>)">
+				<form method="post" onsubmit="return confirm(<?php echo esc_attr( wp_json_encode( 'Naozaj chcete zrušiť prihlásenie na ponuku „' . $plain . '“?' ) ); ?>)">
 					<?php wp_nonce_field( 'nvms_withdraw', '_wpnonce', false ); ?>
 					<input type="hidden" name="nvms_account" value="withdraw">
 					<input type="hidden" name="ponuka_id" value="<?php echo (int) $id; ?>">

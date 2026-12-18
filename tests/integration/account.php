@@ -118,6 +118,12 @@ try {
 	// Page + rendering.
 	assert( (bool) get_permalink( get_option( 'nvms_account_page_id' ) ), 'account page created' );
 	assert( has_shortcode( get_post_field( 'post_content', (int) get_option( 'nvms_account_page_id' ) ), 'nvms_ucet' ), 'account page is ours, not an unrelated /moj-ucet/' );
+	$page_id = (int) get_option( 'nvms_account_page_id' );
+	delete_option( 'nvms_account_page_id' );
+	nvms_maybe_create_account_page();
+	nvms_maybe_create_account_page();
+	assert( $page_id === (int) get_option( 'nvms_account_page_id' ), 'page reused via shortcode lookup' );
+	assert( 1 === count( get_posts( array( 'post_type' => 'page', 'post_status' => 'publish', 's' => '[nvms_ucet]', 'numberposts' => -1, 'fields' => 'ids' ) ) ), 'exactly one account page' );
 	assert( false !== strpos( nvms_account_url( 'profil' ), 'tab=profil' ), 'url helper' );
 	wp_set_current_user( $vol );
 	$_GET = array();
@@ -236,6 +242,10 @@ try {
 	$adm = $mkuser( 'nvms-acc-a', 'administrator' );
 	get_userdata( $adm )->add_role( 'um_custom_role_1' );
 	assert( ! nvms_delete_account( $adm, 'nvms-acc-a@example.com' ) && get_userdata( $adm ), 'admin+volunteer refused' );
+	$author = $mkuser( 'nvms-acc-p', 'um_custom_role_1' );
+	$apost  = wp_insert_post( array( 'post_type' => 'organizacia', 'post_status' => 'draft', 'post_title' => 'Acc Author', 'post_author' => $author ) );
+	assert( ! nvms_delete_account( $author, 'nvms-acc-p@example.com' ) && get_userdata( $author ), 'author of posts not deletable' );
+	wp_delete_post( $apost, true );
 	$loc =$post( array( 'nvms_account' => 'delete', '_wpnonce' => wp_create_nonce( 'nvms_delete' ), 'confirm_email' => 'wrong@example.com' ) );
 	assert( false !== strpos( $loc, 'delete_invalid' ) && get_userdata( $vol ), 'wrong email refused' );
 	$loc = $post( array( 'nvms_account' => 'delete', '_wpnonce' => wp_create_nonce( 'nvms_delete' ), 'confirm_email' => 'NVMS-ACC-V2@example.com' ) );
