@@ -216,6 +216,21 @@ try {
 	assert( 'Môj účet' === $menu[0]->title && nvms_account_url() === $menu[0]->url, 'on: menu label for volunteer' );
 	ok( 'switch: login redirect + menu label only when on, only for volunteers' );
 
+	// Hardening.
+	wp_set_current_user( $vol );
+	$keep = get_option( 'nvms_account_page_id' );
+	update_option( 'nvms_account_page_id', 0 );
+	assert( '' === nvms_account_url(), 'no page: empty url' );
+	assert( '/' === apply_filters( 'um_login_redirect_url', '/', $vol ), 'no page: redirect unchanged' );
+	update_option( 'nvms_account_page_id', $keep );
+	assert( ! nvms_is_volunteer( false ), 'false is not the current user' );
+	$_GET = array( 'nvms_msg' => 'withdrawn', 'nvms_p' => (string) $closed );
+	assert( false === strpos( nvms_account_notice(), 'Acc Closed' ), 'draft title not leaked' );
+	$_GET = array();
+	$loc = $post( array( 'nvms_account' => 'withdraw', 'ponuka_id' => (string) $notmine, '_wpnonce' => wp_create_nonce( 'nvms_withdraw' ) ) );
+	assert( false !== strpos( $loc, 'withdraw_invalid' ) && array( $other ) === nvms_ids( get_post_meta( $notmine, 'dobrovolnici', true ) ), 'not signed up: refused, untouched' );
+	ok( 'hardening: no-page guards, is_volunteer(false), draft title, withdraw ownership' );
+
 	// Delete account (last: removes $vol).
 	$adm = $mkuser( 'nvms-acc-a', 'administrator' );
 	get_userdata( $adm )->add_role( 'um_custom_role_1' );

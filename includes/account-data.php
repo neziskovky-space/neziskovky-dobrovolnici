@@ -12,7 +12,7 @@ const NVMS_NEWSLETTER_LABEL = 'Súhlasím so zasielaním noviniek'; // UM stores
 const NVMS_OBLASTI_FIELD    = 'field_65b38234a880e'; // ACF select "oblasti_dobrovolnictva" on ponuka
 
 function nvms_is_volunteer( $user = null ) {
-	$user = $user ? $user : wp_get_current_user();
+	$user = null === $user ? wp_get_current_user() : $user;
 	return $user instanceof WP_User && in_array( NVMS_VOLUNTEER_ROLE, (array) $user->roles, true );
 }
 
@@ -87,6 +87,9 @@ function nvms_feedback_status( $user_id, $ponuka_id ) {
 	}
 	if ( $row->responded_at ) {
 		return array( 'state' => 'done' );
+	}
+	if ( ! (int) get_option( 'nvms_page_id' ) ) {
+		return array( 'state' => 'none' ); // get_permalink( 0 ) falls back to the global $post
 	}
 	return array(
 		'state' => 'open',

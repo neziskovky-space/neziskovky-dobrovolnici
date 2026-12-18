@@ -26,7 +26,11 @@ function nvms_maybe_create_account_page() {
 }
 
 function nvms_account_url( $tab = '' ) {
-	$url = (string) get_permalink( (int) get_option( 'nvms_account_page_id' ) );
+	$id = (int) get_option( 'nvms_account_page_id' );
+	if ( ! $id ) {
+		return ''; // get_permalink( 0 ) falls back to the global $post
+	}
+	$url = (string) get_permalink( $id );
 	return $url && $tab ? add_query_arg( 'tab', $tab, $url ) : $url;
 }
 
@@ -80,6 +84,7 @@ add_action(
 			return;
 		}
 		nocache_headers(); // per-user content
+		defined( 'DONOTCACHEPAGE' ) || define( 'DONOTCACHEPAGE', true );
 		if ( is_user_logged_in() || ! empty( $_GET['nvms_msg'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification
 			return;
 		}
@@ -117,7 +122,7 @@ function nvms_account_notice() {
 	if ( ! isset( $map[ $msg ] ) ) {
 		return '';
 	}
-	return '<p class="nvms-notice" role="status">' . esc_html( sprintf( $map[ $msg ], $pid ? get_the_title( $pid ) : '' ) ) . '</p>';
+	return '<p class="nvms-notice" role="status">' . esc_html( sprintf( $map[ $msg ], $pid && 'publish' === get_post_status( $pid ) ? get_the_title( $pid ) : '' ) ) . '</p>';
 }
 
 function nvms_render_account() {

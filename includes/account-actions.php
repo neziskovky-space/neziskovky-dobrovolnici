@@ -64,7 +64,8 @@ function nvms_notify_withdraw( $user_id, $ponuka_id ) {
 		. sprintf( "dobrovoľník/čka %s sa odhlásil/a z ponuky „%s“.\n\n", $name, $title )
 		. sprintf( "E-mail: %s\nTelefón: %s\n\n", $u->user_email, $phone ? $phone : '—' )
 		. 'Táto správa bola odoslaná automaticky zo stránky ' . home_url( '/' );
-	$headers = array( sprintf( 'Reply-To: %s <%s>', str_replace( array( "\r", "\n", '<', '>', ',' ), '', $name ), $u->user_email ) );
+	$clean   = trim( str_replace( array( "\r", "\n", '<', '>', ',' ), '', $name ) );
+	$headers = array( sprintf( 'Reply-To: %s <%s>', '' === $clean ? $u->user_email : $clean, $u->user_email ) );
 	if ( ! wp_mail( $to, 'Dobrovoľník sa odhlásil z ponuky ' . $title, $body, $headers ) ) {
 		error_log( "nvms: withdraw mail failed (ponuka $ponuka_id, user $user_id)" ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions
 	}
