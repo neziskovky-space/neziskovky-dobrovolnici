@@ -5,7 +5,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-const NVMS_DB_VERSION = '1';
+const NVMS_DB_VERSION = '2'; // 2: account page
 
 function nvms_table() {
 	global $wpdb;

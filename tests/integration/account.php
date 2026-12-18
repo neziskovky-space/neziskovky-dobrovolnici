@@ -115,6 +115,27 @@ try {
 	assert( 43 === nvms_profile_completeness( $vol ), 'names + email = 3/7, got ' . nvms_profile_completeness( $vol ) );
 	ok( 'profile completeness counts 7 items' );
 
+	// Page + rendering.
+	assert( (bool) get_permalink( get_option( 'nvms_account_page_id' ) ), 'account page created' );
+	assert( false !== strpos( nvms_account_url( 'profil' ), 'tab=profil' ), 'url helper' );
+	wp_set_current_user( $vol );
+	$_GET = array();
+	$html = nvms_render_account();
+	foreach ( array( 'Mária Nová', 'Acc Open', 'Acc Event', 'Zrušiť prihlásenie', 'Jana K', 'k@example.com', 'Acc Org', 'Aktuálne (3)', 'Minulé (2)', 'Doplniť profil' ) as $needle ) {
+		assert( false !== strpos( $html, $needle ), "current view has $needle" );
+	}
+	assert( false === strpos( $html, 'Acc Closed' ) && false === strpos( $html, 'Acc Notmine' ), 'current view excludes past + others' );
+	$_GET = array( 'view' => 'past' );
+	$html = nvms_render_account();
+	assert( false !== strpos( $html, 'Acc Closed' ) && false !== strpos( $html, 'Ohodnotené' ) && false === strpos( $html, 'Zrušiť prihlásenie' ), 'past view' );
+	wp_set_current_user( $coord );
+	assert( false !== strpos( nvms_render_account(), 'administrácie' ), 'coordinator pointed to wp-admin' );
+	wp_set_current_user( 0 );
+	$_GET = array( 'nvms_msg' => 'deleted' );
+	assert( false !== strpos( nvms_render_account(), 'Váš účet bol zrušený' ), 'logged-out deleted notice' );
+	$_GET = array();
+	ok( 'account page: sidebar card, current/past lists, coordinator contact, non-volunteers redirected to admin' );
+
 	echo "ALL OK\n";
 } finally {
 	foreach ( $posts as $id ) {

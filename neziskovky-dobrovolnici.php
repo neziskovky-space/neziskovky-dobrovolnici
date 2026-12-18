@@ -23,6 +23,7 @@ require_once NVMS_DIR . 'includes/signups.php';
 require_once NVMS_DIR . 'includes/email.php';
 require_once NVMS_DIR . 'includes/feedback-page.php';
 require_once NVMS_DIR . 'includes/account-data.php';
+require_once NVMS_DIR . 'includes/account.php';
 
 // Moved from Code Snippets. Loads only once those snippets are deactivated (they run at plugins_loaded:1),
 // so deploying never double-hooks signups or emails.
@@ -56,6 +57,7 @@ register_deactivation_hook( __FILE__, 'nvms_deactivate' );
 function nvms_activate() {
 	nvms_install_table();
 	nvms_maybe_create_page();
+	nvms_maybe_create_account_page();
 	nvms_ensure_cron();
 }
 
@@ -82,6 +84,7 @@ add_action(
 		if ( get_option( 'nvms_db_version' ) !== NVMS_DB_VERSION ) {
 			nvms_install_table();
 			nvms_maybe_create_page();
+			nvms_maybe_create_account_page();
 		}
 	}
 );
