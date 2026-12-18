@@ -34,10 +34,9 @@ function nvms_account_handle_post() {
 		if ( ! nvms_save_profile( $user->ID, wp_unslash( $_POST ) ) ) {
 			nvms_account_redirect( add_query_arg( 'nvms_msg', 'saved', $back ) );
 		} // else: errors kept in nvms_profile_state(), page renders the form again
-	} elseif ( nvms_delete_account( $user->ID, (string) wp_unslash( $_POST['confirm_email'] ?? '' ) ) ) {
-		nvms_account_redirect( add_query_arg( 'nvms_msg', 'deleted', nvms_account_url() ) );
-	} else {
-		nvms_account_redirect( add_query_arg( 'nvms_msg', 'delete_invalid', $back ) );
+	} elseif ( 'delete' === $action ) {
+		$ok = nvms_delete_account( $user->ID, (string) wp_unslash( $_POST['confirm_email'] ?? '' ) );
+		nvms_account_redirect( add_query_arg( 'nvms_msg', $ok ? 'deleted' : 'delete_invalid', $ok ? nvms_account_url() : $back ) );
 	}
 	// phpcs:enable
 }
@@ -137,7 +136,7 @@ function nvms_save_profile( $user_id, array $raw ) {
  */
 function nvms_delete_account( $user_id, $typed_email ) {
 	$user = get_userdata( $user_id );
-	if ( ! $user || ! nvms_is_volunteer( $user ) || 0 !== strcasecmp( trim( $typed_email ), $user->user_email ) ) {
+	if ( ! $user || ! nvms_is_volunteer( $user ) || is_super_admin( $user_id ) || user_can( $user, 'manage_options' ) || 0 !== strcasecmp( trim( $typed_email ), $user->user_email ) ) {
 		return false;
 	}
 	$list = nvms_user_ponuky( $user_id );
@@ -148,9 +147,8 @@ function nvms_delete_account( $user_id, $typed_email ) {
 	require_once ABSPATH . 'wp-admin/includes/user.php';
 	if ( is_multisite() ) {
 		require_once ABSPATH . 'wp-admin/includes/ms.php';
-		if ( count( get_blogs_of_user( $user_id ) ) > 1 ) { // also a member elsewhere in the network: leave this site only
-			remove_user_from_blog( $user_id, get_current_blog_id() );
-			return true;
+		if ( count( get_blogs_of_user( $user_id, true ) ) > 1 ) { // also a member elsewhere in the network (archived sites count): leave this site only
+			return ! is_wp_error( remove_user_from_blog( $user_id, get_current_blog_id() ) );
 		}
 		return wpmu_delete_user( $user_id );
 	}

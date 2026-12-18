@@ -205,7 +205,10 @@ try {
 	ok( 'profile: validation keeps input, duplicate email refused, saves UM-compatible meta, oblasti limited to choices' );
 
 	// Delete account (last: removes $vol).
-	$loc = $post( array( 'nvms_account' => 'delete', '_wpnonce' => wp_create_nonce( 'nvms_delete' ), 'confirm_email' => 'wrong@example.com' ) );
+	$adm = $mkuser( 'nvms-acc-a', 'administrator' );
+	get_userdata( $adm )->add_role( 'um_custom_role_1' );
+	assert( ! nvms_delete_account( $adm, 'nvms-acc-a@example.com' ) && get_userdata( $adm ), 'admin+volunteer refused' );
+	$loc =$post( array( 'nvms_account' => 'delete', '_wpnonce' => wp_create_nonce( 'nvms_delete' ), 'confirm_email' => 'wrong@example.com' ) );
 	assert( false !== strpos( $loc, 'delete_invalid' ) && get_userdata( $vol ), 'wrong email refused' );
 	$loc = $post( array( 'nvms_account' => 'delete', '_wpnonce' => wp_create_nonce( 'nvms_delete' ), 'confirm_email' => 'NVMS-ACC-V2@example.com' ) );
 	clean_user_cache( $vol );
