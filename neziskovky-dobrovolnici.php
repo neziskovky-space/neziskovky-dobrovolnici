@@ -24,6 +24,7 @@ require_once NVMS_DIR . 'includes/email.php';
 require_once NVMS_DIR . 'includes/feedback-page.php';
 require_once NVMS_DIR . 'includes/account-data.php';
 require_once NVMS_DIR . 'includes/account.php';
+require_once NVMS_DIR . 'includes/account-actions.php';
 
 // Moved from Code Snippets. Loads only once those snippets are deactivated (they run at plugins_loaded:1),
 // so deploying never double-hooks signups or emails.

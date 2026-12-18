@@ -136,6 +136,38 @@ try {
 	$_GET = array();
 	ok( 'account page: sidebar card, current/past lists, coordinator contact, non-volunteers redirected to admin' );
 
+	// Withdraw.
+	$_SERVER['REQUEST_METHOD'] = 'POST';
+	$post = function ( array $data ) use ( &$redirect ) {
+		$redirect = '';
+		$_POST    = $data;
+		try {
+			nvms_account_handle_post();
+		} catch ( Exception $e ) {
+			assert( 'redirect' === $e->getMessage() );
+		}
+		return $redirect;
+	};
+	wp_set_current_user( $vol );
+	$n   = count( $mails );
+	$loc = $post( array( 'nvms_account' => 'withdraw', 'ponuka_id' => (string) $open, '_wpnonce' => wp_create_nonce( 'nvms_withdraw' ) ) );
+	assert( false !== strpos( $loc, 'nvms_msg=withdrawn' ) && false !== strpos( $loc, "nvms_p=$open" ), 'redirect with notice' );
+	assert( array( $other ) === nvms_ids( get_post_meta( $open, 'dobrovolnici', true ) ), 'removed, other volunteer kept' );
+	assert( null === $wpdb->get_var( $wpdb->prepare( "SELECT id FROM $t WHERE user_id=%d AND ponuka_id=%d", $vol, $open ) ), 'pending feedback dropped' );
+	assert( count( $mails ) === $n + 1, 'one mail' );
+	$m = end( $mails );
+	assert( 'k@example.com' === $m['to'] && false !== strpos( $m['subject'], 'Acc Open' ) && false !== strpos( $m['message'], 'Mária Nová' ), 'coordinator mail' );
+	assert( false !== strpos( implode( "\n", (array) $m['headers'] ), 'Reply-To: Mária Nová <nvms-acc-v@example.com>' ), 'reply-to volunteer' );
+
+	$loc = $post( array( 'nvms_account' => 'withdraw', 'ponuka_id' => (string) $closed, '_wpnonce' => wp_create_nonce( 'nvms_withdraw' ) ) );
+	assert( false !== strpos( $loc, 'withdraw_invalid' ) && in_array( $vol, nvms_ids( get_post_meta( $closed, 'dobrovolnici', true ) ), true ), 'past ponuka refused' );
+	$loc = $post( array( 'nvms_account' => 'withdraw', 'ponuka_id' => (string) $nodate, '_wpnonce' => 'bad' ) );
+	assert( false !== strpos( $loc, 'nvms_msg=expired' ) && in_array( $vol, nvms_ids( get_post_meta( $nodate, 'dobrovolnici', true ) ), true ), 'bad nonce: no change' );
+	wp_set_current_user( $coord );
+	assert( '' === $post( array( 'nvms_account' => 'withdraw', 'ponuka_id' => (string) $nodate, '_wpnonce' => wp_create_nonce( 'nvms_withdraw' ) ) ), 'non-volunteer ignored' );
+	wp_set_current_user( $vol );
+	ok( 'withdraw: removed, feedback email cancelled, coordinator notified; past / bad nonce / non-volunteer refused' );
+
 	echo "ALL OK\n";
 } finally {
 	foreach ( $posts as $id ) {
