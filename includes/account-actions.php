@@ -34,6 +34,10 @@ function nvms_account_handle_post() {
 		if ( ! nvms_save_profile( $user->ID, wp_unslash( $_POST ) ) ) {
 			nvms_account_redirect( add_query_arg( 'nvms_msg', 'saved', $back ) );
 		} // else: errors kept in nvms_profile_state(), page renders the form again
+	} elseif ( nvms_delete_account( $user->ID, (string) wp_unslash( $_POST['confirm_email'] ?? '' ) ) ) {
+		nvms_account_redirect( add_query_arg( 'nvms_msg', 'deleted', nvms_account_url() ) );
+	} else {
+		nvms_account_redirect( add_query_arg( 'nvms_msg', 'delete_invalid', $back ) );
 	}
 	// phpcs:enable
 }
@@ -125,4 +129,30 @@ function nvms_save_profile( $user_id, array $raw ) {
 		UM()->user()->remove_cache( $user_id );
 	}
 	return array();
+}
+
+/**
+ * GDPR self-delete. Sent/answered feedback rows stay (statistics) with the orphaned user ID —
+ * UNIQUE(user_id, ponuka_id) rules out zeroing it; after deletion the ID identifies no one.
+ */
+function nvms_delete_account( $user_id, $typed_email ) {
+	$user = get_userdata( $user_id );
+	if ( ! $user || ! nvms_is_volunteer( $user ) || 0 !== strcasecmp( trim( $typed_email ), $user->user_email ) ) {
+		return false;
+	}
+	$list = nvms_user_ponuky( $user_id );
+	foreach ( array_merge( $list['current'], $list['past'] ) as $ponuka ) {
+		nvms_remove_volunteer( $ponuka->ID, $user_id );
+	}
+	wp_logout();
+	require_once ABSPATH . 'wp-admin/includes/user.php';
+	if ( is_multisite() ) {
+		require_once ABSPATH . 'wp-admin/includes/ms.php';
+		if ( count( get_blogs_of_user( $user_id ) ) > 1 ) { // also a member elsewhere in the network: leave this site only
+			remove_user_from_blog( $user_id, get_current_blog_id() );
+			return true;
+		}
+		return wpmu_delete_user( $user_id );
+	}
+	return wp_delete_user( $user_id );
 }

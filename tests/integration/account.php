@@ -204,6 +204,18 @@ try {
 	$_GET = array();
 	ok( 'profile: validation keeps input, duplicate email refused, saves UM-compatible meta, oblasti limited to choices' );
 
+	// Delete account (last: removes $vol).
+	$loc = $post( array( 'nvms_account' => 'delete', '_wpnonce' => wp_create_nonce( 'nvms_delete' ), 'confirm_email' => 'wrong@example.com' ) );
+	assert( false !== strpos( $loc, 'delete_invalid' ) && get_userdata( $vol ), 'wrong email refused' );
+	$loc = $post( array( 'nvms_account' => 'delete', '_wpnonce' => wp_create_nonce( 'nvms_delete' ), 'confirm_email' => 'NVMS-ACC-V2@example.com' ) );
+	clean_user_cache( $vol );
+	assert( false !== strpos( $loc, 'nvms_msg=deleted' ) && ! get_userdata( $vol ), 'user deleted' );
+	assert( ! in_array( $vol, nvms_ids( get_post_meta( $nodate, 'dobrovolnici', true ) ), true ) && ! in_array( $vol, nvms_ids( get_post_meta( $closed, 'dobrovolnici', true ) ), true ), 'removed from ponuky' );
+	assert( null === $wpdb->get_var( $wpdb->prepare( "SELECT id FROM $t WHERE user_id=%d AND sent_at IS NULL", $vol ) ), 'unsent feedback dropped' );
+	assert( '1' === $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM $t WHERE user_id=%d AND ponuka_id=%d", $vol, $closed ) ), 'answered feedback kept for stats' );
+	assert( 0 === get_current_user_id(), 'logged out' );
+	ok( 'delete account: email confirmation, removed from ponuky, answered feedback kept, logged out' );
+
 	echo "ALL OK\n";
 } finally {
 	foreach ( $posts as $id ) {
