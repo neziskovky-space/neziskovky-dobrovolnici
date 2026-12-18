@@ -160,6 +160,13 @@ function nvms_render_feedback() {
 		}
 		return $html;
 	}
+	if ( -1 === $rating ) { // opened from the volunteer account ("Ohodnotiť"): pick the rating first
+		$html = '<h2>' . esc_html__( 'Ako hodnotíte svoju dobrovoľnícku skúsenosť?', 'neziskovky-dobrovolnici' ) . '</h2><ul class="nvms-rate">';
+		foreach ( nvms_ratings() as $value => $label ) {
+			$html .= '<li><a href="' . esc_url( add_query_arg( array( 't' => $token, 'r' => $value ) ) ) . '">' . esc_html( $label ) . '</a></li>';
+		}
+		return $html . '</ul>';
+	}
 	if ( ! isset( nvms_ratings()[ $rating ] ) ) {
 		return '<p>' . esc_html__( 'Odkaz je neplatný alebo vypršal.', 'neziskovky-dobrovolnici' ) . '</p>';
 	}
