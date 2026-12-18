@@ -117,6 +117,7 @@ try {
 
 	// Page + rendering.
 	assert( (bool) get_permalink( get_option( 'nvms_account_page_id' ) ), 'account page created' );
+	assert( has_shortcode( get_post_field( 'post_content', (int) get_option( 'nvms_account_page_id' ) ), 'nvms_ucet' ), 'account page is ours, not an unrelated /moj-ucet/' );
 	assert( false !== strpos( nvms_account_url( 'profil' ), 'tab=profil' ), 'url helper' );
 	wp_set_current_user( $vol );
 	$_GET = array();

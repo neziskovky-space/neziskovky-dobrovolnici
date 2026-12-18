@@ -11,7 +11,7 @@ function nvms_maybe_create_account_page() {
 		return;
 	}
 	$existing = get_page_by_path( 'moj-ucet' );
-	$id       = $existing ? $existing->ID : wp_insert_post(
+	$id       = $existing && has_shortcode( $existing->post_content, 'nvms_ucet' ) ? $existing->ID : wp_insert_post( // never take over an unrelated page (prod has a leftover WooCommerce /moj-ucet/)
 		array(
 			'post_type'    => 'page',
 			'post_status'  => 'publish',
@@ -61,8 +61,8 @@ function nvms_account_css() {
 		. '.nvms-acc-avatar{width:64px;height:64px;border-radius:50%;background:BRAND;color:#fff;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:700;margin:0 auto 8px}'
 		. '.nvms-acc-bar{height:6px;background:#e3e3e3;border-radius:3px;margin:8px 0 4px}.nvms-acc-bar i{display:block;height:6px;background:BRAND;border-radius:3px}'
 		. '.nvms-acc-side ul{list-style:none;margin:12px 0 0;padding:0}.nvms-acc-side li a{display:block;padding:10px 20px;color:inherit;text-decoration:none;border-left:3px solid transparent}'
-		. '.nvms-acc-side li a.on{background:#fff;border-left-color:BRAND;font-weight:600}'
-		. '.nvms-acc-main{flex:1;min-width:0}.nvms-acc-pills a{display:inline-block;padding:4px 12px;border-radius:16px;background:#eee;color:inherit;text-decoration:none;margin-right:6px}.nvms-acc-pills a.on{background:BRAND;color:#fff}'
+		. '.nvms-acc-side li a.on{background:#fff;border-left-color:BRAND;font-weight:600;color:BRAND!important}'
+		. '.nvms-acc-main{flex:1;min-width:0}.nvms-acc-pills a{display:inline-block;padding:4px 12px;border-radius:16px;background:#eee;color:inherit;text-decoration:none;margin-right:6px}.nvms-acc-pills a.on{background:BRAND;color:#fff!important}'
 		. '.nvms-acc-row{display:flex;justify-content:space-between;gap:16px;border:1px solid #e6e6e6;border-radius:8px;padding:14px 16px;margin:12px 0}.nvms-acc-row small{display:block;color:#666}'
 		. '.nvms-acc-act{align-self:center;white-space:nowrap}.nvms-acc-act form{margin:0}'
 		. '.nvms-acc-btn{display:inline-block;border:1px solid BRAND;color:BRAND;background:#fff;padding:6px 12px;border-radius:6px;cursor:pointer;text-decoration:none;font:inherit}.nvms-acc-btn-f{background:BRAND;color:#fff}'
