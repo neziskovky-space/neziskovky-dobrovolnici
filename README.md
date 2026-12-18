@@ -11,7 +11,7 @@ Moved from the Code Snippets snippets "Volunteers Management" and "AJAX Snippets
 - Brevo API key: `define( 'NVMS_BREVO_API_KEY', '…' )` in wp-config.php, or Spätná väzba → Nastavenia. Never in code.
 
 ## Môj účet (volunteer account)
-Page with `[nvms_ucet]` (created automatically, never reusing an unrelated page; set in Spätná väzba → Nastavenia). Volunteers (`um_custom_role_1`) get a sidebar with:
+Page `/dobrovolnik/` with `[nvms_ucet]` (created automatically, never reusing an unrelated page; set in Spätná väzba → Nastavenia). Volunteers (`um_custom_role_1`) get a sidebar with:
 - **Moje ponuky**: *Aktuálne* / *Minulé*. A ponuka is current until its event date (`konanie_od`/`konanie_do`) passes, or while published if it has none. "Zrušiť prihlásenie" removes the volunteer, cancels the pending feedback email and emails the coordinator (`coordinator_email`). Past rows link to the feedback form ("Ohodnotiť") once the email was sent.
 - **Môj profil**: name, email, phone, gender, oblasti (choices of the ponuka ACF field *Oblasti dobrovoľníctva*), okres, newsletter; account deletion (type own email; answered feedback stays for statistics).
 

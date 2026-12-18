@@ -25,7 +25,7 @@ function nvms_maybe_create_account_page() {
 				'post_type'    => 'page',
 				'post_status'  => 'publish',
 				'post_title'   => 'Môj účet',
-				'post_name'    => 'moj-ucet',
+				'post_name'    => 'dobrovolnik',
 				'post_content' => '[nvms_ucet]',
 			)
 		);
