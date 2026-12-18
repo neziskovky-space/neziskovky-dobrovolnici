@@ -1,0 +1,131 @@
+<?php
+/**
+ * Integration test: volunteer account page (Môj účet). Real WordPress, creates and cleans its own data.
+ *
+ *   WP_LOAD=/path/to/wp-load.php php -d zend.assertions=1 -d assert.exception=1 tests/integration/account.php
+ */
+
+$_SERVER['HTTP_HOST']      = $_SERVER['HTTP_HOST'] ?? 'localhost';
+$_SERVER['REQUEST_METHOD'] = 'GET';
+require getenv( 'WP_LOAD' ) ?: dirname( __DIR__, 5 ) . '/wp-load.php';
+require_once ABSPATH . 'wp-admin/includes/plugin.php';
+require_once ABSPATH . 'wp-admin/includes/user.php';
+if ( is_multisite() ) {
+	require_once ABSPATH . 'wp-admin/includes/ms.php';
+}
+
+if ( '1' !== ini_get( 'zend.assertions' ) ) {
+	fwrite( STDERR, "Run with -d zend.assertions=1 -d assert.exception=1\n" );
+	exit( 1 );
+}
+
+function ok( $name ) {
+	echo "  ✓ $name\n";
+}
+
+$pf = 'neziskovky-dobrovolnici/neziskovky-dobrovolnici.php';
+if ( ! is_plugin_active( $pf ) ) {
+	assert( ! is_wp_error( activate_plugin( $pf ) ), 'activate' );
+}
+
+global $wpdb;
+$t = nvms_table();
+
+$mails = array();
+add_filter(
+	'pre_wp_mail',
+	function ( $null, $atts ) use ( &$mails ) {
+		$mails[] = $atts;
+		return true;
+	},
+	10,
+	2
+);
+$redirect = '';
+add_filter(
+	'wp_redirect',
+	function ( $location ) use ( &$redirect ) {
+		$redirect = $location;
+		throw new Exception( 'redirect' );
+	}
+);
+add_filter( 'send_auth_cookies', '__return_false' );
+add_filter(
+	'nvms_oblasti_choices',
+	function () {
+		return array( 'Zvieratá', 'Seniori' );
+	}
+);
+$opt_enabled = get_option( 'nvms_account_enabled' );
+
+$users = array();
+$mkuser = function ( $login, $role, $first = '', $last = '' ) use ( &$users ) {
+	$id = wp_insert_user( array( 'user_login' => $login, 'user_email' => "$login@example.com", 'user_pass' => wp_generate_password(), 'role' => $role, 'first_name' => $first, 'last_name' => $last ) );
+	assert( ! is_wp_error( $id ), "user $login" );
+	$users[] = $id;
+	return $id;
+};
+$vol   = $mkuser( 'nvms-acc-v', 'um_custom_role_1', 'Mária', 'Nová' );
+$other = $mkuser( 'nvms-acc-o', 'um_custom_role_1', 'Iný', 'Dobrovoľník' );
+$coord = $mkuser( 'nvms-acc-c', 'um_custom_role_2' );
+
+$posts = array();
+$day   = function ( $offset ) {
+	return gmdate( 'Ymd', time() + $offset * DAY_IN_SECONDS );
+};
+$mk = function ( $title, $status, array $meta, array $volunteers ) use ( &$posts ) {
+	$id = wp_insert_post( array( 'post_type' => 'ponuka', 'post_title' => $title, 'post_status' => $status ) );
+	foreach ( $meta as $k => $v ) {
+		update_post_meta( $id, $k, $v );
+	}
+	update_post_meta( $id, 'dobrovolnici', array_map( 'strval', $volunteers ) ); // also records feedback rows (signups.php)
+	$posts[] = $id;
+	return $id;
+};
+$org = wp_insert_post( array( 'post_type' => 'organizacia', 'post_title' => 'Acc Org', 'post_status' => 'publish' ) );
+
+$open      = $mk( 'Acc Open', 'publish', array( 'do' => $day( 30 ), 'organizacia' => array( (string) $org ), 'coordinator_name' => 'Jana K', 'coordinator_email' => 'k@example.com' ), array( $vol, $other ) );
+$nodate    = $mk( 'Acc Nodate', 'publish', array(), array( $vol ) );
+$event     = $mk( 'Acc Event', 'draft', array( 'do' => $day( -30 ), 'konanie_od' => $day( 10 ) ), array( $vol ) );
+$closed    = $mk( 'Acc Closed', 'draft', array( 'do' => $day( -30 ) ), array( $vol ) );
+$eventpast = $mk( 'Acc Eventpast', 'publish', array( 'konanie_do' => $day( -20 ) ), array( $vol ) );
+$notmine   = $mk( 'Acc Notmine', 'publish', array(), array( $other ) );
+
+$titles = function ( array $list ) {
+	return array_map( 'get_the_title', $list );
+};
+
+try {
+	// Data.
+	assert( nvms_is_volunteer( get_userdata( $vol ) ) && ! nvms_is_volunteer( get_userdata( $coord ) ), 'role check' );
+	$l = nvms_user_ponuky( $vol );
+	assert( array( 'Acc Event', 'Acc Open', 'Acc Nodate' ) === $titles( $l['current'] ), 'current: ' . implode( ',', $titles( $l['current'] ) ) );
+	assert( array( 'Acc Eventpast', 'Acc Closed' ) === $titles( $l['past'] ), 'past: ' . implode( ',', $titles( $l['past'] ) ) );
+	ok( 'signups split into Aktuálne / Minulé (event date, status), sorted, other users excluded' );
+
+	assert( 'none' === nvms_feedback_status( $vol, $closed )['state'], 'not sent' );
+	$wpdb->update( $t, array( 'sent_at' => current_time( 'mysql', true ) ), array( 'user_id' => $vol, 'ponuka_id' => $closed ) );
+	$fb    = nvms_feedback_status( $vol, $closed );
+	$token = $wpdb->get_var( $wpdb->prepare( "SELECT token FROM $t WHERE user_id=%d AND ponuka_id=%d", $vol, $closed ) );
+	assert( 'open' === $fb['state'] && false !== strpos( $fb['url'], $token ), 'open with token link' );
+	$wpdb->update( $t, array( 'responded_at' => current_time( 'mysql', true ) ), array( 'user_id' => $vol, 'ponuka_id' => $closed ) );
+	assert( 'done' === nvms_feedback_status( $vol, $closed )['state'], 'answered' );
+	ok( 'feedback state: none → Ohodnotiť (token link) → Ohodnotené' );
+
+	assert( 43 === nvms_profile_completeness( $vol ), 'names + email = 3/7, got ' . nvms_profile_completeness( $vol ) );
+	ok( 'profile completeness counts 7 items' );
+
+	echo "ALL OK\n";
+} finally {
+	foreach ( $posts as $id ) {
+		$wpdb->delete( $t, array( 'ponuka_id' => $id ) );
+		wp_delete_post( $id, true );
+	}
+	wp_delete_post( $org, true );
+	foreach ( $users as $u ) {
+		if ( get_userdata( $u ) ) {
+			is_multisite() ? wpmu_delete_user( $u ) : wp_delete_user( $u );
+		}
+	}
+	update_option( 'nvms_account_enabled', $opt_enabled );
+}
