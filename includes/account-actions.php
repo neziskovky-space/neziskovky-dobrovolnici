@@ -29,6 +29,9 @@ function nvms_account_handle_post() {
 	}
 	if ( 'withdraw' === $action ) {
 		$id = absint( $_POST['ponuka_id'] ?? 0 );
+		if ( ! empty( $_POST['nvms_back_ponuka'] ) && 'ponuka' === get_post_type( $id ) ) {
+			$back = get_permalink( $id ); // withdrawn from the ponuka page itself
+		}
 		nvms_account_redirect( add_query_arg( array( 'nvms_msg' => nvms_withdraw( $user->ID, $id ), 'nvms_p' => $id ), $back ) );
 	} elseif ( 'profile' === $action ) {
 		if ( ! nvms_save_profile( $user->ID, wp_unslash( $_POST ) ) ) {

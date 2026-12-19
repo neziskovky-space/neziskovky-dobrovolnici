@@ -375,3 +375,42 @@ add_filter(
 		return $items;
 	}
 );
+
+/**
+ * Ponuka page (Oxygen template renders "Chcem pomôcť" #send-email-button): a signed-up volunteer gets
+ * "Odhlásiť sa" instead. The original button stays in the DOM, hidden, so the template's JS keeps working.
+ */
+add_action(
+	'template_redirect',
+	function () {
+		if ( ! is_singular( 'ponuka' ) || ! nvms_account_enabled() || ! nvms_is_volunteer() ) {
+			return;
+		}
+		$id     = get_queried_object_id();
+		$signed = in_array( get_current_user_id(), nvms_ids( get_post_meta( $id, 'dobrovolnici', true ) ), true ) && nvms_ponuka_is_current( $id );
+		$msg    = isset( $_GET['nvms_msg'] ) ? nvms_account_notice() : ''; // phpcs:ignore WordPress.Security.NonceVerification
+		if ( ! $signed && ! $msg ) {
+			return;
+		}
+		ob_start(
+			function ( $html ) use ( $id, $signed, $msg ) {
+				$form = '';
+				if ( $signed ) {
+					$form = '<form method="post" class="nvms-ponuka-withdraw" onsubmit="if(!confirm(' . esc_attr( wp_json_encode( 'Naozaj sa chcete odhlásiť z ponuky „' . get_post_field( 'post_title', $id ) . '“?' ) ) . '))return false;localStorage.removeItem(\'emailSentForOpportunity' . (int) $id . '\')">'
+						. wp_nonce_field( 'nvms_withdraw', '_wpnonce', false, false )
+						. '<input type="hidden" name="nvms_account" value="withdraw"><input type="hidden" name="nvms_back_ponuka" value="1"><input type="hidden" name="ponuka_id" value="' . (int) $id . '">'
+						. '<button type="submit" class="bdc-btn-dark" style="background:transparent;color:#393748;box-shadow:inset 0 0 0 2px #393748">Odhlásiť sa</button></form>';
+					$html = str_replace( 'Stlačením tlačidla zareaguješ na&nbsp;ponuku.', 'Na túto ponuku si prihlásený/á.', $html );
+				}
+				return preg_replace_callback(
+					'#<button[^>]*id="send-email-button"[^>]*>.*?</button>#s',
+					function ( $m ) use ( $signed, $form, $msg ) {
+						return $msg . ( $signed ? str_replace( '<button', '<button hidden', $m[0] ) . $form : $m[0] );
+					},
+					$html,
+					1
+				);
+			}
+		);
+	}
+);
