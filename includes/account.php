@@ -399,7 +399,7 @@ add_action(
 					$form = '<form method="post" class="nvms-ponuka-withdraw" onsubmit="if(!confirm(' . esc_attr( wp_json_encode( 'Naozaj sa chcete odhlásiť z ponuky „' . get_post_field( 'post_title', $id ) . '“?' ) ) . '))return false;localStorage.removeItem(\'emailSentForOpportunity' . (int) $id . '\')">'
 						. wp_nonce_field( 'nvms_withdraw', '_wpnonce', false, false )
 						. '<input type="hidden" name="nvms_account" value="withdraw"><input type="hidden" name="nvms_back_ponuka" value="1"><input type="hidden" name="ponuka_id" value="' . (int) $id . '">'
-						. '<button type="submit" class="bdc-btn-dark" style="background:transparent;color:#393748;box-shadow:inset 0 0 0 2px #393748">Odhlásiť sa</button></form>';
+						. '<button type="submit" class="bdc-btn-dark" style="background:transparent;color:#393748;box-shadow:inset 0 0 0 2px #393748;cursor:pointer">Odhlásiť sa</button></form>';
 					$html = str_replace( 'Stlačením tlačidla zareaguješ na&nbsp;ponuku.', 'Na túto ponuku si prihlásený/á.', $html );
 				}
 				return preg_replace_callback(
