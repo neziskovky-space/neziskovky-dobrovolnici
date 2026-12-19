@@ -69,7 +69,10 @@ jobs:
           cp -r plugin wp/wp-content/plugins/neziskovky-dobrovolnici
           wp plugin activate neziskovky-dobrovolnici --path=wp
       - name: Integration tests
-        run: WP_LOAD="$PWD/wp/wp-load.php" php -d zend.assertions=1 -d assert.exception=1 wp/wp-content/plugins/neziskovky-dobrovolnici/tests/integration/run.php
+        run: |
+          for f in run.php account.php; do
+            WP_LOAD="$PWD/wp/wp-load.php" php -d zend.assertions=1 -d assert.exception=1 wp/wp-content/plugins/neziskovky-dobrovolnici/tests/integration/$f
+          done
 
   release-deploy:
     needs: [lint, test]

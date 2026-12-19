@@ -124,6 +124,9 @@ try {
 	assert( false !== strpos( $html, 'nevenoval' ) && false !== strpos( $html, 'contact_ok' ), 'unhappy form' );
 	$_GET = array( 't' => 'bogus', 'r' => '1' );
 	assert( false !== strpos( nvms_render_feedback(), 'neplatný' ), 'invalid token' );
+	$_GET = array( 't' => $r0->token );
+	$html = nvms_render_feedback();
+	assert( false !== strpos( $html, 'Ako hodnotíte' ) && false !== strpos( $html, 'r=1' ), 'rating chooser without r' );
 	ok( 'feedback page: reasons for unhappy, invalid link rejected' );
 
 	$_SERVER['REQUEST_METHOD'] = 'POST';

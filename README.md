@@ -10,6 +10,13 @@ Moved from the Code Snippets snippets "Volunteers Management" and "AJAX Snippets
 - Signup: AJAX action `send_email` (Oxygen template) → Brevo templates 1 (coordinator) and 6 (volunteer); saves the signup when the coordinator email is accepted.
 - Brevo API key: `define( 'NVMS_BREVO_API_KEY', '…' )` in wp-config.php, or Spätná väzba → Nastavenia. Never in code.
 
+## Môj účet (volunteer account)
+Page `/dobrovolnik/` with `[nvms_ucet]` (created automatically, never reusing an unrelated page; set in Spätná väzba → Nastavenia). Volunteers (`um_custom_role_1`) get a sidebar with:
+- **Moje dobrovoľníctvo**: *Aktuálne* / *Minulé*. A ponuka is current until its event date (`konanie_od`/`konanie_do`) passes, or while published if it has none. "Zrušiť prihlásenie" removes the volunteer, cancels the pending feedback email and emails the coordinator (`coordinator_email`). Past rows link to the feedback form ("Ohodnotiť") once the email was sent. On the ponuka page itself, a signed-up volunteer sees an outlined "Odhlásiť sa" instead of "Chcem pomôcť" (the template button stays hidden in the DOM).
+- **Môj profil**: name, email, phone, gender, oblasti (choices of the ponuka ACF field *Oblasti dobrovoľníctva*), okres, newsletter; account deletion (type own email; answered feedback stays for statistics).
+
+**Zapnúť Môj účet** (settings): volunteers land on the page after login and the "Prihlásenie" menu item becomes "Môj účet". Off = page reachable only by direct link.
+
 ## Feedback email
 - Records signup date when a volunteer is added to a `ponuka` (ACF field `dobrovolnici`).
 - Hourly cron sends a feedback email 30 days after signup, from the date set in settings.

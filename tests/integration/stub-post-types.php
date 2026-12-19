@@ -14,6 +14,9 @@ add_action(
 		if ( ! get_role( 'um_custom_role_2' ) ) {
 			add_role( 'um_custom_role_2', 'Org manager', array( 'read' => true ) );
 		}
+		if ( ! get_role( 'um_custom_role_1' ) ) {
+			add_role( 'um_custom_role_1', 'Volunteer', array( 'read' => true ) );
+		}
 	},
 	0
 );
