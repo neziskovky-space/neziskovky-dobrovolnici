@@ -221,6 +221,13 @@ try {
 	assert( '/' === apply_filters( 'um_login_redirect_url', '/', $coord ), 'on: coordinator unchanged' );
 	$menu = apply_filters( 'wp_nav_menu_objects', array( clone $item ), new stdClass() );
 	assert( 'Môj účet' === $menu[0]->title && nvms_account_url() === $menu[0]->url, 'on: menu label for volunteer' );
+	$um_item = (object) array( 'ID' => 999998, 'title' => 'Môj účet', 'type' => 'post_type', 'object_id' => 4242, 'url' => home_url( '/account/' ) );
+	if ( function_exists( 'UM' ) ) { // UM isn't installed in CI
+		$um_keep = UM()->options()->get( 'core_account' );
+		UM()->options()->update( 'core_account', 4242 );
+		assert( nvms_account_url() === apply_filters( 'wp_nav_menu_objects', array( $um_item ), new stdClass() )[0]->url, 'on: UM account item → our page' );
+		UM()->options()->update( 'core_account', $um_keep );
+	}
 	ok( 'switch: login redirect + menu label only when on, only for volunteers' );
 
 	// Hardening.

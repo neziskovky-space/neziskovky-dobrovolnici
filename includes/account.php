@@ -156,7 +156,7 @@ function nvms_render_sidebar( $user, $tab ) {
 	$label    = 'žena' === $gender ? 'Dobrovoľníčka' : ( 'muž' === $gender ? 'Dobrovoľník' : 'Dobrovoľník/čka' );
 	$name     = trim( $user->first_name . ' ' . $user->last_name );
 	$links    = array(
-		array( nvms_account_url( 'ponuky' ), 'Moje ponuky', 'ponuky' === $tab ),
+		array( nvms_account_url( 'ponuky' ), 'Moje dobrovoľníctvo', 'ponuky' === $tab ),
 		array( nvms_account_url( 'profil' ), 'Môj profil', 'profil' === $tab ),
 		array( nvms_offers_url(), 'Hľadať ponuky', false ),
 		array( wp_logout_url( home_url( '/' ) ), 'Odhlásiť sa', false ),
@@ -188,7 +188,7 @@ function nvms_render_sidebar( $user, $tab ) {
 function nvms_render_ponuky_tab( $user ) {
 	$list = nvms_user_ponuky( $user->ID );
 	$view = 'past' === ( $_GET['view'] ?? '' ) ? 'past' : 'current'; // phpcs:ignore WordPress.Security.NonceVerification
-	$html = '<h2>Moje ponuky</h2><p class="nvms-acc-pills">';
+	$html = '<h2>Moje dobrovoľníctvo</h2><p class="nvms-acc-pills">';
 	foreach ( array( 'current' => 'Aktuálne', 'past' => 'Minulé' ) as $key => $label ) {
 		$html .= sprintf(
 			'<a href="%s"%s>%s (%d)</a>',
@@ -358,15 +358,16 @@ add_filter(
 	2
 );
 
-/** Logged-in volunteers: the "Prihlásenie" menu item becomes "Môj účet". */
+/** Logged-in volunteers: menu items to UM's account page (or "Prihlásenie") become "Môj účet" → our page. */
 add_filter(
 	'wp_nav_menu_objects',
 	function ( $items ) {
 		if ( ! nvms_account_enabled() || ! nvms_is_volunteer() || ! nvms_account_url() ) {
 			return $items;
 		}
+		$um_account = function_exists( 'UM' ) ? (int) UM()->options()->get( 'core_account' ) : 0;
 		foreach ( $items as $item ) {
-			if ( false !== strpos( (string) $item->url, '/prihlasenie' ) ) {
+			if ( ( $um_account && 'post_type' === ( $item->type ?? '' ) && $um_account === (int) ( $item->object_id ?? 0 ) ) || false !== strpos( (string) $item->url, '/prihlasenie' ) ) {
 				$item->title = 'Môj účet';
 				$item->url   = nvms_account_url();
 			}
