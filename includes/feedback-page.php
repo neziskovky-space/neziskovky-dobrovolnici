@@ -17,6 +17,12 @@ add_shortcode(
 			'nvms-feedback',
 			// Theme's textarea:focus adds border+margin; the layout jump on blur swallowed clicks below it.
 			'.nvms-wrap{max-width:640px;margin:0 auto;padding:48px 20px}.nvms-wrap fieldset{border:0;padding:0;margin:0 0 16px}.nvms-wrap legend{font-weight:600;margin-bottom:8px}.nvms-wrap label{cursor:pointer}.nvms-wrap textarea,.nvms-wrap textarea:focus{box-sizing:border-box;padding:8px;margin:0;border-width:1px}.nvms-wrap textarea:focus{outline:2px solid currentColor}.nvms-noshow:not(:has(input[value=neozvali]:checked)) .nvms-contact{display:none}'
+				. str_replace(
+					array( 'BRAND', 'ACCENT' ),
+					array( sanitize_hex_color( get_option( 'nvms_color_brand', NVMS_COLOR_BRAND ) ), sanitize_hex_color( get_option( 'nvms_color_accent', NVMS_COLOR_ACCENT ) ) ),
+					// Rating choice = the email's look (templates/email-feedback.php).
+					'.nvms-wrap .nvms-rate-hi{color:BRAND;font-size:24px;margin:0 0 16px}.nvms-wrap .nvms-rate-intro{margin:0 0 20px}.nvms-rate-card{background:#F4F3F7;border-left:4px solid ACCENT;border-radius:8px;padding:14px 18px;margin:0 0 28px}.nvms-rate-card strong{display:block;color:BRAND}.nvms-rate-card span{display:block;font-size:14px;margin-top:4px}.nvms-wrap .nvms-rate-q{color:BRAND;font-size:17px;font-weight:700;margin:0 0 16px}.nvms-rate a{display:block;margin:0 0 10px;padding:13px 18px;border:2px solid BRAND;border-radius:8px;color:BRAND!important;font-weight:600;text-decoration:none}.nvms-rate a:hover{background:#F4F3F7}.nvms-rate a span{font-size:20px;vertical-align:middle;margin-right:10px}.nvms-rate-0{margin:24px 0 0;padding-top:20px;border-top:1px solid #E7E4EF;text-align:center}.nvms-rate-0 a{color:BRAND!important;text-decoration:underline}'
+				)
 		);
 		return '<div class="nvms-wrap">' . nvms_render_feedback() . '</div>';
 	}
@@ -160,12 +166,24 @@ function nvms_render_feedback() {
 		}
 		return $html;
 	}
-	if ( -1 === $rating ) { // opened from the volunteer account ("Ohodnotiť"): pick the rating first
-		$html = '<h2>' . esc_html__( 'Ako hodnotíte svoju dobrovoľnícku skúsenosť?', 'neziskovky-dobrovolnici' ) . '</h2><ul class="nvms-rate">';
-		foreach ( nvms_ratings() as $value => $label ) {
-			$html .= '<li><a href="' . esc_url( add_query_arg( array( 't' => $token, 'r' => $value ) ) ) . '">' . esc_html( $label ) . '</a></li>';
+	if ( -1 === $rating ) { // opened from the volunteer account ("Ohodnotiť"): same choice as the email
+		$row   = nvms_get_by_token( $token );
+		$link  = function ( $value ) use ( $token ) {
+			return esc_url( add_query_arg( array( 't' => $token, 'r' => $value ) ) );
+		};
+		$faces = array( 5 => '😍', 4 => '🙂', 3 => '😐', 2 => '🙁', 1 => '😞' );
+		$user  = $row ? get_userdata( (int) $row->user_id ) : false;
+		$name  = $user ? trim( $user->first_name ) : '';
+		$html  = '<h2 class="nvms-rate-hi">' . esc_html( $name ? 'Dobrý deň, ' . $name . '!' : 'Dobrý deň!' ) . '</h2>';
+		$html .= '<p class="nvms-rate-intro">Nedávno ste sa prihlásili na dobrovoľnícku ponuku. Zaujíma nás, ako to dopadlo – vaša odpoveď nám pomôže zlepšovať dobrovoľnícke ponuky.</p>';
+		if ( $row ) {
+			$html .= '<div class="nvms-rate-card"><strong>' . esc_html( $row->ponuka_title ) . '</strong>' . ( $row->org_name ? '<span>' . esc_html( $row->org_name ) . '</span>' : '' ) . '</div>';
 		}
-		return $html . '</ul>';
+		$html .= '<p class="nvms-rate-q">' . esc_html__( 'Ako hodnotíte svoju dobrovoľnícku skúsenosť?', 'neziskovky-dobrovolnici' ) . '</p><div class="nvms-rate">';
+		foreach ( $faces as $value => $face ) {
+			$html .= '<a href="' . $link( $value ) . '"><span aria-hidden="true">' . $face . '</span>' . esc_html( nvms_ratings()[ $value ] ) . '</a>';
+		}
+		return $html . '</div><p class="nvms-rate-0"><a href="' . $link( 0 ) . '">' . esc_html( nvms_ratings()[0] ) . '</a></p>';
 	}
 	if ( ! isset( nvms_ratings()[ $rating ] ) ) {
 		return '<p>' . esc_html__( 'Odkaz je neplatný alebo vypršal.', 'neziskovky-dobrovolnici' ) . '</p>';
